@@ -133,3 +133,6 @@ browserstack.err
 
 # Local Netlify folder
 .netlify
+
+# fullsend local resource cache
+.fullsend/.fullsend-cache/

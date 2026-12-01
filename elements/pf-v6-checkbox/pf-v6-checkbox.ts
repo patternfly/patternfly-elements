@@ -11,11 +11,10 @@ import { SlotController } from '@patternfly/pfe-core/controllers/slot-controller
 import styles from './pf-v6-checkbox.css';
 
 /**
- * Internal event a nested checkbox dispatches when its effective disabled state
- * changes, so that an enclosing controlled checkbox can recompute its aggregate
- * state.
+ * Event a checkbox dispatches when its effective disabled state changes, so
+ * that an enclosing controlled checkbox can recompute its aggregate state.
  */
-const DISABLED_CHANGE_EVENT = 'pf-v6-checkbox-disabled-change';
+const DISABLED_CHANGE_EVENT = 'disabled-change';
 
 /**
  * A **checkbox** is used to select a single item or multiple items, typically to
@@ -28,6 +27,7 @@ const DISABLED_CHANGE_EVENT = 'pf-v6-checkbox-disabled-change';
  *
  * @fires {Event} input - Fires when the checkbox is toggled, like a native checkbox
  * @fires {Event} change - Fires when the checkbox is toggled, like a native checkbox
+ * @fires {Event} disabled-change - Fires when the checkbox's effective disabled state changes, including through an enclosing disabled fieldset
  *
  * @csspart input - The checkbox input
  * @csspart label - The label text

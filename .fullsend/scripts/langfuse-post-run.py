@@ -76,10 +76,18 @@ def hydrate_jira_team_from_api(issue_key, env, team_field=None):
     team_field = team_field or env.get("FULLSEND_JIRA_TEAM_FIELD") or "customfield_10001"
     if not re.fullmatch(r"[\w.-]+", str(team_field)):
         return None
-    base_url = env.get("JIRA_BASE_URL") or env.get("FULLSEND_JIRA_URL") or "https://redhat.atlassian.net"
+    base_url = (env.get("JIRA_BASE_URL") or env.get("FULLSEND_JIRA_URL") or "https://redhat.atlassian.net").strip()
+    parsed = urllib.parse.urlsplit(base_url)
+    # Never send Jira credentials to a non-HTTPS URL. Callers fall back to the repository team.
+    if parsed.scheme.lower() != "https" or not parsed.hostname:
+        print(
+            f"Jira Team hydration skipped for {issue_key}; using repository team fallback.",
+            file=sys.stderr,
+        )
+        return None
     user_email = env.get("JIRA_USER_EMAIL") or env.get("FULLSEND_JIRA_EMAIL")
     token = env.get("JIRA_TOKEN") or env.get("FULLSEND_JIRA_API_TOKEN")
-    if not (base_url and user_email and token):
+    if not (user_email and token):
         return None
     endpoint = f"{base_url.rstrip('/')}/rest/api/3/issue/{issue_key}?fields={urllib.parse.quote(str(team_field))}"
     auth = base64.b64encode(f"{user_email}:{token}".encode("utf-8")).decode("ascii")

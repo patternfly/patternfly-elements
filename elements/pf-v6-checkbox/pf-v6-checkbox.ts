@@ -47,6 +47,8 @@ export class PfV6Checkbox extends LitElement {
 
   #slots = new SlotController(this, null, 'description');
 
+  #observer?: MutationObserver;
+
   #defaultChecked = false;
 
   #hasConnected = false;
@@ -176,6 +178,17 @@ export class PfV6Checkbox extends LitElement {
     this.addEventListener('keydown', this.#onKeydown);
     this.addEventListener('change', this.#onNestedChange);
     this.addEventListener(DISABLED_CHANGE_EVENT, this.#onNestedDisabledChange);
+    // `slotchange` only fires when the slot's assigned nodes change, so it
+    // misses checkboxes added or removed beneath slotted wrapper elements.
+    // The author's ARIA attributes are not reactive properties either, so
+    // removing them must also schedule an update to restore the fallbacks.
+    this.#observer ??= new MutationObserver(() => this.#onMutation());
+    this.#observer.observe(this, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-label', 'aria-labelledby', 'aria-describedby'],
+    });
   }
 
   override disconnectedCallback(): void {
@@ -183,6 +196,7 @@ export class PfV6Checkbox extends LitElement {
     if (isServer) {
       return;
     }
+    this.#observer?.disconnect();
     this.removeEventListener('click', this.#onClick);
     this.removeEventListener('keydown', this.#onKeydown);
     this.removeEventListener('change', this.#onNestedChange);
@@ -215,8 +229,13 @@ export class PfV6Checkbox extends LitElement {
     this.#internals.ariaLabel = this.accessibleLabel ?? null;
 
     // Disabled form controls are barred from constraint validation and are not
-    // included in form submission, matching native checkbox behaviour.
-    this.#internals.setFormValue(this.checked && !disabled ? this.value : null);
+    // included in form submission, matching native checkbox behaviour. The
+    // second argument is the state used for form restoration, which keeps
+    // track of `checked` even when the submitted value is withheld.
+    this.#internals.setFormValue(
+      this.checked && !disabled ? this.value : null,
+      this.checked ? 'checked' : 'unchecked',
+    );
 
     if (disabled) {
       this.tabIndex = -1;
@@ -345,13 +364,29 @@ export class PfV6Checkbox extends LitElement {
   formResetCallback(): void {
     this.checked = this.#defaultChecked;
     this.indeterminate = false;
+    // Reset callbacks run in tree order, so nested checkboxes restore their
+    // defaults after this one. Once they have all run, reapply the initial
+    // controlling behaviour: an initially checked parent checks its children,
+    // otherwise the aggregate follows the children's restored defaults.
+    if (this.#nestedCheckboxes.length) {
+      queueMicrotask(() => {
+        if (this.#defaultChecked) {
+          this.#toggleNested(true);
+        } else {
+          this.#syncNestedState();
+        }
+      });
+    }
     this.requestUpdate();
   }
 
   formStateRestoreCallback(state: string | File | FormData | null): void {
-    // `setFormValue(null)` is used when unchecked, so any restored state means
-    // the checkbox was checked when the page was left.
-    this.checked = state != null;
+    // The state records whether the checkbox was checked independently of the
+    // submitted value, so a disabled checked checkbox restores as checked even
+    // though it contributes nothing to the form data. Other non-null states
+    // are treated as checked for compatibility with earlier versions, which
+    // restored using the submitted value.
+    this.checked = state != null && state !== 'unchecked';
     this.requestUpdate();
   }
 
@@ -452,6 +487,17 @@ export class PfV6Checkbox extends LitElement {
   }
 
   #onSlotChange(): void {
+    this.requestUpdate();
+    this.#syncNestedState();
+  }
+
+  /**
+   * Handles light DOM changes that `slotchange` does not report: checkboxes
+   * added or removed beneath slotted wrapper elements, and author changes to
+   * the ARIA attributes that decide the fallback accessible name and
+   * description.
+   */
+  #onMutation(): void {
     this.requestUpdate();
     this.#syncNestedState();
   }

@@ -307,6 +307,55 @@ describe('<pf-v6-checkbox>', function() {
         expect(snapshot.name).to.equal('Visible label');
       });
     });
+
+    describe('removing a non-empty aria-label after initialization', function() {
+      let element: PfV6Checkbox;
+      beforeEach(async function() {
+        const container = await createFixture<HTMLElement>(html`
+          <div>
+            <pf-v6-checkbox label="Visible label"
+                             accessible-label="Accessible label"
+                             aria-label="Aria label"></pf-v6-checkbox>
+          </div>
+        `);
+        element = container.querySelector('pf-v6-checkbox')!;
+        await element.updateComplete;
+        await nextFrame();
+        element.removeAttribute('aria-label');
+        await element.updateComplete;
+        await nextFrame();
+        snapshot = await a11ySnapshot({ selector: 'pf-v6-checkbox' });
+      });
+
+      it('falls back to the visible label', function() {
+        expect(snapshot.name).to.equal('Visible label');
+      });
+    });
+
+    describe('removing a non-empty aria-labelledby after initialization', function() {
+      let element: PfV6Checkbox;
+      beforeEach(async function() {
+        const container = await createFixture<HTMLElement>(html`
+          <div>
+            <span id="name-source">Labelled by</span>
+            <pf-v6-checkbox label="Visible label"
+                             accessible-label="Accessible label"
+                             aria-labelledby="name-source"></pf-v6-checkbox>
+          </div>
+        `);
+        element = container.querySelector('pf-v6-checkbox')!;
+        await element.updateComplete;
+        await nextFrame();
+        element.removeAttribute('aria-labelledby');
+        await element.updateComplete;
+        await nextFrame();
+        snapshot = await a11ySnapshot({ selector: 'pf-v6-checkbox' });
+      });
+
+      it('falls back to the visible label', function() {
+        expect(snapshot.name).to.equal('Visible label');
+      });
+    });
   });
 
   describe('tab order', function() {
@@ -739,6 +788,31 @@ describe('<pf-v6-checkbox>', function() {
         expect(snapshot.description).to.equal('External description');
       });
     });
+
+    describe('removing aria-describedby after initialization', function() {
+      let element: PfV6Checkbox;
+      beforeEach(async function() {
+        const container = await createFixture<HTMLElement>(html`
+          <div>
+            <span id="external-description">External description</span>
+            <pf-v6-checkbox label="With content" aria-describedby="external-description">
+              <span slot="description">Slot description</span>
+            </pf-v6-checkbox>
+          </div>
+        `);
+        element = container.querySelector('pf-v6-checkbox')!;
+        await element.updateComplete;
+        await nextFrame();
+        element.removeAttribute('aria-describedby');
+        await element.updateComplete;
+        await nextFrame();
+        snapshot = await a11ySnapshot({ selector: 'pf-v6-checkbox' });
+      });
+
+      it('falls back to the description slot', function() {
+        expect(snapshot.description).to.equal('Slot description');
+      });
+    });
   });
 
   describe('label position', function() {
@@ -843,6 +917,48 @@ describe('<pf-v6-checkbox>', function() {
           expect(element.checked).to.be.false;
           expect(element.indeterminate).to.be.true;
         });
+      });
+    });
+
+    describe('checkboxes added and removed beneath a wrapper element', function() {
+      let wrapper: HTMLElement;
+
+      function appendCheckbox(checked: boolean): PfV6Checkbox {
+        const checkbox = document.createElement('pf-v6-checkbox');
+        checkbox.checked = checked;
+        wrapper.append(checkbox);
+        return checkbox;
+      }
+
+      beforeEach(async function() {
+        const container = await createFixture<HTMLElement>(html`
+          <div>
+            <pf-v6-checkbox label="Select all">
+              <div id="wrapper"></div>
+            </pf-v6-checkbox>
+          </div>
+        `);
+        element = container.querySelector('pf-v6-checkbox')!;
+        wrapper = element.querySelector('#wrapper')!;
+        await element.updateComplete;
+      });
+
+      it('updates the aggregate state', async function() {
+        appendCheckbox(true);
+        appendCheckbox(true);
+        await nextFrame();
+        expect(element.checked).to.be.true;
+        expect(element.indeterminate).to.be.false;
+
+        const third = appendCheckbox(false);
+        await nextFrame();
+        expect(element.checked).to.be.false;
+        expect(element.indeterminate).to.be.true;
+
+        third.remove();
+        await nextFrame();
+        expect(element.checked).to.be.true;
+        expect(element.indeterminate).to.be.false;
       });
     });
   });
@@ -970,6 +1086,60 @@ describe('<pf-v6-checkbox>', function() {
       form.reset();
       await element.updateComplete;
       expect(element.checked).to.be.true;
+    });
+
+    describe('with nested checkboxes', function() {
+      let parent: PfV6Checkbox;
+      let nested: PfV6Checkbox[];
+      beforeEach(async function() {
+        form = await createFixture<HTMLFormElement>(html`
+          <form>
+            <pf-v6-checkbox label="Select all">
+              <pf-v6-checkbox label="One" checked></pf-v6-checkbox>
+              <pf-v6-checkbox label="Two"></pf-v6-checkbox>
+            </pf-v6-checkbox>
+          </form>
+        `);
+        parent = form.querySelector('pf-v6-checkbox')!;
+        nested = Array.from(parent.querySelectorAll('pf-v6-checkbox'));
+        await parent.updateComplete;
+        await nextFrame();
+        parent.click();
+        await parent.updateComplete;
+        form.reset();
+        await nextFrame();
+      });
+
+      it('restores each nested checkbox to its default state', function() {
+        expect(nested[0].checked).to.be.true;
+        expect(nested[1].checked).to.be.false;
+      });
+
+      it('recomputes the aggregate state after the nested checkboxes reset', function() {
+        expect(parent.checked).to.be.false;
+        expect(parent.indeterminate).to.be.true;
+      });
+    });
+  });
+
+  describe('form state restoration', function() {
+    let element: PfV6Checkbox;
+    beforeEach(async function() {
+      element = await createFixture<PfV6Checkbox>(html`
+        <pf-v6-checkbox label="Restorable"></pf-v6-checkbox>
+      `);
+    });
+
+    it('restores a checked state recorded while disabled', function() {
+      element.disabled = true;
+      element.formStateRestoreCallback('checked');
+      expect(element.checked).to.be.true;
+    });
+
+    it('restores an unchecked state', function() {
+      element.checked = true;
+      element.formStateRestoreCallback('unchecked');
+      expect(element.checked).to.be.false;
     });
   });
 });

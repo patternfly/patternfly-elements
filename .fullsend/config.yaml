@@ -32,10 +32,17 @@ agents:
         || (event.transition.kind == "comment_added"
         && has(event.transition.comment.command)
         && event.transition.comment.command == "/fs-review"
-        && event.actor.role in ["admin", "maintain", "write"])
+        && event.actor.role in ["admin", "maintain", "write"]
+        && event.transition.label.action == "added")
     - name: retro
       enabled: false
     - name: prioritize
+      enabled: false
+    - name: triage
+      enabled: false
+    - name: code
+      enabled: false
+    - name: fix
       enabled: false
 allowed_remote_resources:
     - https://raw.githubusercontent.com/fullsend-ai/fullsend/

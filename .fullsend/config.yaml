@@ -11,11 +11,28 @@ tracker:
                 - fullsend-ai/fullsend
                 - fullsend-ai/agents
 runtime: pi
+# Pi-native alias override: the upstream pin maps the `sonnet` alias to
+# claude-sonnet-5-5, which our inference project does not serve — the
+# risk-assessment sub-agent 404s without this override.
+# See fullsend-ai/agents#1032 and agents#2130.
+models:
+    aliases:
+        sonnet: claude-opus-4-6
 roles:
     - review
 agents:
     - name: review
       model: google-vertex/gemini-3.8-flash
+      source: review.yaml
+      trigger: >-
+        event.transition.kind == "marked_ready"
+        || (event.transition.kind == "label_changed"
+        && event.transition.label.name == "ready-for-review"
+        && event.actor.role in ["admin", "maintain", "write"])
+        || (event.transition.kind == "comment_added"
+        && has(event.transition.comment.command)
+        && event.transition.comment.command == "/fs-review"
+        && event.actor.role in ["admin", "maintain", "write"])
     - name: retro
       enabled: false
     - name: prioritize

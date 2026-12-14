@@ -53,10 +53,19 @@ An author-provided `aria-describedby` replaces, rather than merges with, the
 component's description. Removing it restores the component description. The
 element never removes or takes ownership of the author's attribute.
 
+Both an omitted `slot` attribute and an explicit `slot=""` assign label content
+to the default slot. Description and body slots are not used as label text.
+
 ### Tab order
 
 By default, a group has one sequential Tab stop: its checked enabled radio,
-or its first enabled radio when nothing is checked.
+or its first available radio when nothing focusable is checked. Hidden or inert
+members, including those affected by ancestors across shadow/slot boundaries,
+are skipped by both Tab-entry selection and arrow navigation.
+
+Changes to ancestor visibility or inert state refresh the entry point. Hiding
+or making a radio inert does not clear its checked state or change its submitted
+value; disabled-state and mutual-exclusion rules still apply independently.
 
 An explicit negative `tabindex` excludes that member from the sequential Tab
 order, but not from click, programmatic focus, or arrow-key selection. If the

@@ -1,8 +1,41 @@
-import { expect, test } from '@playwright/test';
-import { SSRPage } from '@patternfly/pfe-tools/test/playwright/SSRPage.js';
+import { expect, test, type Page } from '@playwright/test';
+import { readFile, readdir } from 'node:fs/promises';
+import { renderGlobal } from '@patternfly/pfe-tools/ssr/global.js';
 import type { PfV6Radio } from '../pf-v6-radio.js';
 
 const origin = 'http://localhost:8080';
+
+async function focusFixture(page: Page, content: string): Promise<void> {
+  await page.goto(`${origin}/components/v6-radio/demo/?rendering=chromeless`);
+  await page.evaluate(() => customElements.whenDefined('pf-v6-radio'));
+  await page.locator('body').evaluate((body, markup) => {
+    body.innerHTML = markup;
+  }, content);
+  await page.locator('pf-v6-radio').first().evaluate(async element => {
+    await (element as PfV6Radio).updateComplete;
+  });
+}
+
+async function ssrFixture(page: Page, content: string): Promise<void> {
+  const rendered = await renderGlobal(content, [
+    '@patternfly/elements/pf-v6-radio/pf-v6-radio.js',
+  ]);
+  const url = `${origin}/radio-ssr-fixture.html`;
+  // Serve as HTML explicitly: a plain-text response can make a screenshot of
+  // serialized markup pass without ever rendering the declarative shadow DOM.
+  await page.route(url, route => route.fulfill({
+    contentType: 'text/html',
+    // Bare fixtures do not load the docs typography stylesheet; pin the code font.
+    body: `<!doctype html><html lang="en"><head><meta charset="utf-8">
+      <link rel="icon" href="data:,">
+      <style>code { font-family: "Courier New", monospace; }</style>
+      </head><body>${rendered}</body></html>`,
+  }), { times: 1 });
+  await page.goto(url);
+  await expect(page.locator('pf-v6-radio').first()).toBeVisible();
+  await expect(page.locator('pf-v6-radio').first()).toHaveCSS('display', 'block');
+  expect(await page.evaluate(() => customElements.get('pf-v6-radio'))).toBeUndefined();
+}
 
 test.describe('pf-v6-radio', () => {
   test('exposes one accessible radio per option in a named group', async ({ page }) => {
@@ -117,31 +150,140 @@ test.describe('pf-v6-radio', () => {
     }
   });
 
-  test('ssr', async ({ browser }) => {
-    const fixture = new SSRPage({
-      tagName: 'pf-v6-radio',
-      browser,
-      demoDir: new URL('../demo/', import.meta.url),
-      importSpecifiers: ['@patternfly/elements/pf-v6-radio/pf-v6-radio.js'],
+  test('shows and names explicit default-slot labels', async ({ page, browserName }) => {
+    await focusFixture(page, `
+      <pf-v6-radio id="explicit-default-label" description="Secondary text">
+        <span slot="">Choice</span>
+      </pf-v6-radio>
+    `);
+    const radio = page.locator('#explicit-default-label');
+    await expect(radio.locator('span[slot=""]')).toBeVisible();
+    if (browserName === 'chromium') {
+      const cdp = await page.context().newCDPSession(page);
+      const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+      const control = nodes.find(node => !node.ignored && node.role?.value === 'radio');
+      expect(control?.name?.value).toBe('Choice');
+      expect(control?.description?.value).toBe('Secondary text');
+      await cdp.detach();
+    }
+  });
+
+  for (const excluded of ['hidden', 'inert', 'style="visibility: hidden"']) {
+    test(`skips a member whose ancestor has ${excluded}`, async ({ page }) => {
+      await focusFixture(page, `
+        <button id="before">Before group</button>
+        <form>
+          <div ${excluded}>
+            <pf-v6-radio name="navigation" value="first">First</pf-v6-radio>
+          </div>
+          <pf-v6-radio name="navigation" value="second">Second</pf-v6-radio>
+          <pf-v6-radio name="navigation" value="third">Third</pf-v6-radio>
+        </form>
+        <button id="after">After group</button>
+      `);
+      const first = page.locator('pf-v6-radio[value="first"]');
+      const second = page.locator('pf-v6-radio[value="second"]');
+      const third = page.locator('pf-v6-radio[value="third"]');
+      await page.locator('#before').focus();
+      await page.keyboard.press('Tab');
+      await expect(second).toBeFocused();
+      await page.keyboard.press('ArrowUp');
+      await expect(third).toBeFocused();
+      await expect(third).toHaveJSProperty('checked', true);
+      await expect(first).toHaveJSProperty('checked', false);
+      await page.keyboard.press('Tab');
+      await expect(page.locator('#after')).toBeFocused();
     });
-    await fixture.snapshots();
+  }
+
+  test('rechecks CSS-only hiding before native Tab navigation', async ({ page }) => {
+    await focusFixture(page, `
+      <button id="before">Before group</button>
+      <form>
+        <div id="css-hidden-wrapper">
+          <pf-v6-radio name="css-focus" checked>First</pf-v6-radio>
+        </div>
+        <pf-v6-radio name="css-focus" id="css-visible">Second</pf-v6-radio>
+      </form>
+      <button id="after">After group</button>
+    `);
+    await expect(page.locator('#css-hidden-wrapper pf-v6-radio')).toBeVisible();
+    await page.locator('#before').focus();
+    // This changes neither an ancestor attribute nor the radio's box size.
+    await page.addStyleTag({ content: '#css-hidden-wrapper { visibility: hidden; }' });
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#css-visible')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#after')).toBeFocused();
+  });
+
+  test('refreshes focus when a media query changes visibility', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 650 });
+    await focusFixture(page, `
+      <style>
+        form { width: 300px; }
+        @media (max-height: 500px) {
+          #responsive-wrapper { visibility: hidden; }
+        }
+      </style>
+      <form>
+        <div id="responsive-wrapper">
+          <pf-v6-radio name="responsive-focus" id="responsive-first">First</pf-v6-radio>
+        </div>
+        <pf-v6-radio name="responsive-focus" id="responsive-second">Second</pf-v6-radio>
+      </form>
+    `);
+    const first = page.locator('#responsive-first');
+    const second = page.locator('#responsive-second');
+    await expect(first).toHaveAttribute('tabindex', '0');
+    await page.setViewportSize({ width: 900, height: 400 });
+    await expect(first).toHaveAttribute('tabindex', '-1');
+    await expect(second).toHaveAttribute('tabindex', '0');
+    await page.setViewportSize({ width: 900, height: 650 });
+    await expect(first).toHaveAttribute('tabindex', '0');
+    await expect(second).toHaveAttribute('tabindex', '-1');
+  });
+
+  test('ssr', async ({ browser, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Chromium baselines; semantic SSR is cross-browser');
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      const directory = new URL('../demo/', import.meta.url);
+      const demos = (await readdir(directory)).filter(name => name.endsWith('.html')).sort();
+      for (const demo of demos) {
+        const source = await readFile(new URL(demo, directory), 'utf8');
+        const content = source.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '');
+        await ssrFixture(page, content);
+        if (demo === 'index.html') {
+          // Inspect the native visual control only for SSR: the host is not
+          // upgraded, so its checked property does not exist before hydration.
+          expect(await page.locator('pf-v6-radio input').evaluateAll(elements =>
+            elements.map(element => (element as HTMLInputElement).checked)))
+              .toEqual([true, false]);
+        }
+        await expect(page).toHaveScreenshot(`pf-v6-radio-${demo}.png`, { animations: 'disabled' });
+      }
+    } finally {
+      await context.close();
+    }
   });
 
   test('ssr keeps named slot content visible without client JavaScript', async ({ browser }) => {
-    const fixture = new SSRPage({
-      tagName: 'pf-v6-radio',
-      browser,
-      demoContent: `
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      await ssrFixture(page, `
         <pf-v6-radio ssr-hint-has-slotted="description body">
           Plan
           <span slot="description">Visible description</span>
           <div slot="body">Visible body</div>
         </pf-v6-radio>
-      `,
-      importSpecifiers: ['@patternfly/elements/pf-v6-radio/pf-v6-radio.js'],
-    });
-    await fixture.snapshots();
-    await expect(fixture.page.getByText('Visible description')).toBeVisible();
-    await expect(fixture.page.getByText('Visible body')).toBeVisible();
+      `);
+      await expect(page.getByText('Visible description')).toBeVisible();
+      await expect(page.getByText('Visible body')).toBeVisible();
+    } finally {
+      await context.close();
+    }
   });
 });

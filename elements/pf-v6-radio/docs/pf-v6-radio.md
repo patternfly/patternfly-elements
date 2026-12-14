@@ -72,8 +72,8 @@
 
 
   ### Standalone input
-  A radio without a visible label must have an `accessible-label` attribute
-  to remain accessible.
+  A radio without a visible label must have an accessible name, for example
+  through `accessible-label` or native label/ARIA association.
 
   {% htmlexample %}
   <fieldset role="radiogroup" aria-labelledby="standalone-title">
@@ -102,6 +102,8 @@
   ### Keyboard focus
 
   By default, Tab enters at the checked enabled radio, or the first enabled radio.
+  Hidden and inert members (including those inside hidden/inert ancestors) are
+  skipped for Tab entry and arrow navigation without clearing their selection.
   An authored `tabindex="-1"` keeps a member out of sequential Tab navigation
   without disabling click, arrow-key selection, or programmatic focus. Removing
   that attribute restores normal group behavior. Avoid positive tabindex values.

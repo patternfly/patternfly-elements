@@ -26,6 +26,10 @@ Added `<pf-v6-radio>` implementing the PatternFly v6 Radio component.
   defaults or firing user change events
 - Native ARIA naming overrides and authored tabindex exclusions are respected,
   including dynamic changes and DOM reconnection
+- Explicit `slot=""` labels remain visible and accessible. Hidden/inert members
+  are skipped by keyboard navigation without clearing selection or form values
+- Server-rendered controls use valid boolean checked attributes, so unchecked
+  options remain unchecked before client JavaScript runs
 - `invalid` flag for the accessible invalid state, plus automatically associated
   labels and descriptions
 - CSS custom properties use `--pf-v6-c-radio--*` names based on the

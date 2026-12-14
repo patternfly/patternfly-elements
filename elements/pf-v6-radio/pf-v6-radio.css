@@ -12,6 +12,10 @@
   color: var(--pf-t--global--text--color--regular, light-dark(#151515, #ffffff));
 }
 
+:host([hidden]) {
+  display: none;
+}
+
 /* FACE elements match :disabled when disabled by an ancestor fieldset */
 :host([disabled]),
 :host(:disabled) {

@@ -128,6 +128,47 @@ describe('<pf-v6-radio>', function() {
     });
   });
 
+  describe('an explicit empty default-slot name', function() {
+    let radio: PfV6Radio;
+    let label: HTMLSpanElement;
+    let snapshot: A11yTreeSnapshot;
+    beforeEach(async function() {
+      radio = await createFixture<PfV6Radio>(html`
+        <pf-v6-radio id="explicit-default-slot" description="Secondary text">
+          <span slot="">Choice</span>
+        </pf-v6-radio>
+      `);
+      label = radio.querySelector('span')!;
+      snapshot = await a11ySnapshot({ selector: '#explicit-default-slot' });
+    });
+
+    it('keeps the visible label displayed', function() {
+      expect(label.getClientRects().length).to.be.greaterThan(0);
+    });
+
+    it('uses the label, not the description, as its accessible name', function() {
+      expect(snapshot.name).to.equal('Choice');
+      expect(snapshot.description).to.equal('Secondary text');
+    });
+
+    describe('moving the label to a named slot and back', function() {
+      beforeEach(async function() {
+        radio.setAttribute('aria-label', 'Temporary name');
+        label.slot = 'description';
+        await nextFrame();
+        label.slot = '';
+        radio.removeAttribute('aria-label');
+        snapshot = await a11ySnapshot({ selector: '#explicit-default-slot' });
+      });
+
+      it('restores default-slot visibility and naming', function() {
+        expect(label.getClientRects().length).to.be.greaterThan(0);
+        expect(snapshot.name).to.equal('Choice');
+        expect(snapshot.description).to.equal('Secondary text');
+      });
+    });
+  });
+
   for (const attribute of ['aria-label', 'aria-labelledby']) {
     describe(`author-provided ${attribute}`, function() {
       let radio: PfV6Radio;
@@ -670,6 +711,208 @@ describe('<pf-v6-radio>', function() {
           expect(second.tabIndex).to.equal(-1);
           expect(first.tabIndex).to.equal(0);
         });
+      });
+    });
+  });
+
+  for (const exclusion of ['hidden', 'inert', 'visibility'] as const) {
+    describe(`a group member under a ${exclusion} ancestor`, function() {
+      let form: HTMLFormElement;
+      let wrapper: HTMLDivElement;
+      let first: PfV6Radio;
+      let second: PfV6Radio;
+      let third: PfV6Radio;
+      beforeEach(async function() {
+        form = await createFixture<HTMLFormElement>(html`
+          <form>
+            <div id="excluded-wrapper">
+              <pf-v6-radio name="visibility-group" value="first">First</pf-v6-radio>
+            </div>
+            <pf-v6-radio name="visibility-group" value="second">Second</pf-v6-radio>
+            <pf-v6-radio name="visibility-group" value="third">Third</pf-v6-radio>
+          </form>
+        `);
+        wrapper = form.querySelector('#excluded-wrapper')!;
+        [first, second, third] = [...form.querySelectorAll('pf-v6-radio')];
+        if (exclusion === 'visibility') {
+          wrapper.style.visibility = 'hidden';
+        } else {
+          wrapper.setAttribute(exclusion, '');
+        }
+        await nextFrame();
+        await nextFrame();
+      });
+
+      it('assigns the Tab entry point to a visible, interactive member', function() {
+        expect(first.tabIndex).to.equal(-1);
+        expect(second.tabIndex).to.equal(0);
+        expect(third.tabIndex).to.equal(-1);
+      });
+
+      describe('pressing ArrowUp from the first visible option', function() {
+        beforeEach(async function() {
+          second.focus();
+          await sendKeys({ press: 'ArrowUp' });
+          await nextFrame();
+        });
+
+        it('skips the excluded option and selects the last visible member', function() {
+          expect(document.activeElement).to.equal(third);
+          expect(third.checked).to.be.true;
+          expect(first.checked).to.be.false;
+        });
+      });
+
+      describe('checking the excluded member programmatically', function() {
+        beforeEach(async function() {
+          first.checked = true;
+          await first.updateComplete;
+        });
+
+        it('preserves selection and form data without giving it the Tab stop', function() {
+          expect(first.checked).to.be.true;
+          expect(new FormData(form).get('visibility-group')).to.equal('first');
+          expect(second.tabIndex).to.equal(0);
+          expect(first.tabIndex).to.equal(-1);
+        });
+      });
+
+      describe('removing the exclusion without changing radio properties', function() {
+        beforeEach(async function() {
+          if (exclusion === 'visibility') {
+            wrapper.style.visibility = '';
+          } else {
+            wrapper.removeAttribute(exclusion);
+          }
+          await nextFrame();
+          await nextFrame();
+        });
+
+        it('returns the first option to the automatic Tab entry point', function() {
+          expect(first.tabIndex).to.equal(0);
+          expect(second.tabIndex).to.equal(-1);
+        });
+      });
+
+      describe('hiding the entire group', function() {
+        beforeEach(async function() {
+          form.hidden = true;
+          await nextFrame();
+          await nextFrame();
+        });
+
+        it('leaves no member in the sequential Tab order', function() {
+          expect([first.tabIndex, second.tabIndex, third.tabIndex]).to.deep.equal([-1, -1, -1]);
+        });
+
+        describe('showing the group again', function() {
+          beforeEach(async function() {
+            form.hidden = false;
+            await nextFrame();
+            await nextFrame();
+          });
+
+          it('restores a reachable Tab entry point', function() {
+            expect(first.tabIndex).to.equal(-1);
+            expect(second.tabIndex).to.equal(0);
+          });
+        });
+      });
+    });
+  }
+
+  describe('a radio with its own hidden attribute', function() {
+    let first: PfV6Radio;
+    let second: PfV6Radio;
+    beforeEach(async function() {
+      const container = await createFixture<HTMLElement>(html`
+        <div>
+          <pf-v6-radio name="self-hidden" hidden>Hidden option</pf-v6-radio>
+          <pf-v6-radio name="self-hidden">Visible option</pf-v6-radio>
+        </div>
+      `);
+      [first, second] = [...container.querySelectorAll('pf-v6-radio')];
+      await nextFrame();
+    });
+
+    it('honors native hidden styling and skips the option', function() {
+      expect(first.getClientRects().length).to.equal(0);
+      expect(first.tabIndex).to.equal(-1);
+      expect(second.tabIndex).to.equal(0);
+    });
+  });
+
+  describe('inert ancestors across a shadow boundary', function() {
+    let host: HTMLElement;
+    let first: PfV6Radio;
+    let second: PfV6Radio;
+    beforeEach(async function() {
+      host = await createFixture<HTMLElement>(html`<div></div>`);
+      const root = host.attachShadow({ mode: 'open' });
+      root.innerHTML = `
+        <pf-v6-radio name="shadow-inert">First</pf-v6-radio>
+        <pf-v6-radio name="shadow-inert">Second</pf-v6-radio>
+      `;
+      [first, second] = [...root.querySelectorAll('pf-v6-radio')];
+      await nextFrame();
+      host.inert = true;
+      await nextFrame();
+    });
+
+    it('removes all shadow-root members from the Tab order', function() {
+      expect(first.tabIndex).to.equal(-1);
+      expect(second.tabIndex).to.equal(-1);
+    });
+
+    describe('enabling the shadow host again', function() {
+      beforeEach(async function() {
+        host.inert = false;
+        await nextFrame();
+      });
+
+      it('restores the group entry point', function() {
+        expect(first.tabIndex).to.equal(0);
+        expect(second.tabIndex).to.equal(-1);
+      });
+    });
+  });
+
+  describe('a radio assigned to an inert slot', function() {
+    let slot: HTMLSlotElement;
+    let first: PfV6Radio;
+    let second: PfV6Radio;
+    beforeEach(async function() {
+      const form = await createFixture<HTMLFormElement>(html`
+        <form>
+          <div id="slot-host"></div>
+          <pf-v6-radio name="slotted-focus">Second</pf-v6-radio>
+        </form>
+      `);
+      const host = form.querySelector('#slot-host')!;
+      const root = host.attachShadow({ mode: 'open' });
+      root.innerHTML = '<slot name="choice" inert></slot>';
+      host.innerHTML = '<pf-v6-radio name="slotted-focus" slot="choice">First</pf-v6-radio>';
+      slot = root.querySelector('slot')!;
+      [first, second] = [...form.querySelectorAll('pf-v6-radio')];
+      await nextFrame();
+      await nextFrame();
+    });
+
+    it('uses flat-tree ancestry, not only the light-DOM parent', function() {
+      expect(first.getClientRects().length).to.be.greaterThan(0);
+      expect(first.tabIndex).to.equal(-1);
+      expect(second.tabIndex).to.equal(0);
+    });
+
+    describe('enabling the slot', function() {
+      beforeEach(async function() {
+        slot.inert = false;
+        await nextFrame();
+      });
+
+      it('updates the entry point when the shadow ancestor changes', function() {
+        expect(first.tabIndex).to.equal(0);
+        expect(second.tabIndex).to.equal(-1);
       });
     });
   });

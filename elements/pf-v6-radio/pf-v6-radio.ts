@@ -1,4 +1,5 @@
-import { LitElement, html, isServer, type PropertyValues, type TemplateResult } from 'lit';
+import type { PropertyValues, TemplateResult } from 'lit';
+import { LitElement, html, isServer, noChange } from 'lit';
 import { customElement } from 'lit/decorators/custom-element.js';
 import { property } from 'lit/decorators/property.js';
 import { InternalsController } from '@patternfly/pfe-core/controllers/internals-controller.js';
@@ -60,14 +61,87 @@ const formDisabled = new WeakSet<PfV6Radio>();
 const authoredTabIndexes = new WeakMap<PfV6Radio, number>();
 const updatingTabIndex = new WeakSet<PfV6Radio>();
 
+/** Shared focus listeners per window, removed when its last radio disconnects. */
+const focusViewports = new WeakMap<Window, {
+  radios: Set<PfV6Radio>;
+  onResize: () => void;
+  onKeydown: (event: KeyboardEvent) => void;
+}>();
+
 function isDisabled(radio: PfV6Radio): boolean {
   return radio.disabled || formDisabled.has(radio);
 }
 
 /**
+ * Ancestors in the rendered tree, including assigned slots and shadow hosts.
+ * @param element - Element at which to start
+ */
+function* composedAncestors(element: Element): IterableIterator<Element> {
+  let current: Element | null = element;
+  while (current) {
+    yield current;
+    const root: Node = current.getRootNode();
+    current = current.assignedSlot ?? current.parentElement
+      ?? (root instanceof ShadowRoot ? root.host : null);
+  }
+}
+
+/**
+ * Visibility affects focus, not radio-group membership or form submission.
+ * @param radio - Radio to check
+ */
+function isAvailableForFocus(radio: PfV6Radio): boolean {
+  if (isDisabled(radio) || !radio.checkVisibility({ visibilityProperty: true })) {
+    return false;
+  }
+  return !Array.from(composedAncestors(radio)).some(element => element.hasAttribute('inert'));
+}
+
+/**
+ * Refresh media-query changes and recheck focus before native Tab navigation.
+ * @param radio - Radio joining its window's focus registry
+ */
+function watchViewport(radio: PfV6Radio): (() => void) | undefined {
+  const view = radio.ownerDocument.defaultView;
+  if (!view) {
+    return;
+  }
+  let viewport = focusViewports.get(view);
+  if (!viewport) {
+    const radios = new Set<PfV6Radio>();
+    const onResize = () => {
+      for (const member of radios) {
+        updateTabIndexes(member);
+      }
+    };
+    const onKeydown = (event: KeyboardEvent) => {
+      if (event.key === 'Tab') {
+        // CSSOM updates and newly assigned slots need not mutate an observed
+        // attribute or resize a box. Recheck before the browser chooses focus.
+        onResize();
+      }
+    };
+    viewport = { radios, onResize, onKeydown };
+    focusViewports.set(view, viewport);
+    view.addEventListener('resize', onResize);
+    view.addEventListener('keydown', onKeydown, true);
+  }
+  const registration = viewport;
+  registration.radios.add(radio);
+  return () => {
+    registration.radios.delete(radio);
+    if (!registration.radios.size) {
+      view.removeEventListener('resize', registration.onResize);
+      view.removeEventListener('keydown', registration.onKeydown, true);
+      focusViewports.delete(view);
+    }
+  };
+}
+
+/**
  * Applies the roving-tabindex pattern to `radio`'s group:
- * the checked radio is tabbable; if none is checked, the first enabled
- * radio is tabbable; all others are removed from tab order.
+ * the checked focusable radio is tabbable; otherwise the first available
+ * member is tabbable. All others are removed from sequential tab order.
  * @param radio - Radio whose group to update
  */
 function updateTabIndexes(radio: PfV6Radio): void {
@@ -78,7 +152,7 @@ function updateTabIndexes(radio: PfV6Radio): void {
     }
   }
   const candidates = members.filter(member =>
-    !isDisabled(member) && (authoredTabIndexes.get(member) ?? 0) >= 0);
+    isAvailableForFocus(member) && (authoredTabIndexes.get(member) ?? 0) >= 0);
   const target = candidates.find(member => member.checked) ?? candidates[0];
   for (const member of members) {
     const tabIndex = member === target ? authoredTabIndexes.get(member) ?? 0 : -1;
@@ -215,6 +289,12 @@ export class PfV6Radio extends LitElement {
 
   #contentObserver = new MutationObserver(() => this.requestUpdate());
 
+  #focusObserver = new MutationObserver(() => this.#refreshFocus());
+
+  #focusResizeObserver = new ResizeObserver(() => this.#refreshFocus());
+
+  #stopWatchingViewport?: () => void;
+
   /** Native labels associated with the radio via `for` or label nesting. */
   get labels(): NodeListOf<HTMLLabelElement> {
     return this.#internals.labels as NodeListOf<HTMLLabelElement>;
@@ -236,9 +316,9 @@ export class PfV6Radio extends LitElement {
     }
     return [...this.childNodes].some(node => {
       if (node instanceof Element) {
-        return !node.hasAttribute('slot');
+        return !node.getAttribute('slot');
       } else {
-        return !!node.textContent?.trim();
+        return node.nodeType === Node.TEXT_NODE && !!node.textContent?.trim();
       }
     });
   }
@@ -248,7 +328,8 @@ export class PfV6Radio extends LitElement {
       return '';
     }
     return [...this.childNodes]
-        .filter(node => !(node instanceof Element) || !node.hasAttribute('slot'))
+        .filter(node => node.nodeType === Node.TEXT_NODE
+          || node instanceof Element && !node.getAttribute('slot'))
         .map(node => node.textContent ?? '')
         .join('')
         .trim();
@@ -282,7 +363,9 @@ export class PfV6Radio extends LitElement {
         getGroup(this).add(this);
       }
       this.#enforceSelection();
-      updateTabIndexes(this);
+      this.#refreshFocus();
+      this.#focusResizeObserver.observe(this);
+      this.#stopWatchingViewport = watchViewport(this);
       this.addEventListener('click', this.#onClick);
       this.addEventListener('keydown', this.#onKeydown);
     }
@@ -291,6 +374,10 @@ export class PfV6Radio extends LitElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.#contentObserver.disconnect();
+    this.#focusObserver.disconnect();
+    this.#focusResizeObserver.disconnect();
+    this.#stopWatchingViewport?.();
+    this.#stopWatchingViewport = undefined;
     if (this.#groupRoot && this.#groupName !== undefined) {
       const group = groups.get(this.#groupRoot)?.get(this.#groupName);
       group?.delete(this);
@@ -455,12 +542,15 @@ export class PfV6Radio extends LitElement {
     ].filter(Boolean).join(' ');
     return html`
       <div id="radio" class="${classes}">
+        <!-- Use a boolean attribute for SSR; property reflection would emit checked="false".
+             The client property binding also handles a native input whose checked state is dirty. -->
         <input id="input"
                type="radio"
                inert
                aria-hidden="true"
                tabindex="-1"
-               .checked=${this.checked}
+               ?checked=${this.checked}
+               .checked=${isServer ? noChange : this.checked}
                ?disabled=${isDisabled(this)}>
         <span id="label" class="${classes}" ?hidden=${standalone}>
           <slot></slot>
@@ -495,7 +585,7 @@ export class PfV6Radio extends LitElement {
   }
 
   #onKeydown(event: KeyboardEvent) {
-    if (isDisabled(this) || event.target !== this) {
+    if (event.target !== this || !isAvailableForFocus(this)) {
       return;
     }
     switch (event.key) {
@@ -518,16 +608,14 @@ export class PfV6Radio extends LitElement {
   }
 
   #cycle(direction: 1 | -1) {
-    const members = getGroupMembers(this).filter(member => !isDisabled(member));
+    const members = getGroupMembers(this).filter(isAvailableForFocus);
     if (members.length === 0) {
       return;
     }
     const index = members.indexOf(this);
     const next = members[(index + direction + members.length) % members.length] ?? members[0];
-    if (next !== this) {
-      next.focus();
-      next.#check();
-    }
+    next.focus();
+    next.#check();
   }
 
   #check() {
@@ -553,6 +641,22 @@ export class PfV6Radio extends LitElement {
         }
       }
     }
+  }
+
+  #refreshFocus(): void {
+    if (!this.isConnected) {
+      return;
+    }
+    // Observe only the composed ancestor chain, not mutations throughout the
+    // document. Rebuild it after slot reassignment or layout changes.
+    this.#focusObserver.disconnect();
+    for (const ancestor of composedAncestors(this)) {
+      this.#focusObserver.observe(ancestor, {
+        attributes: true,
+        attributeFilter: ['hidden', 'inert', 'class', 'style', 'open', 'slot', 'name'],
+      });
+    }
+    updateTabIndexes(this);
   }
 }
 

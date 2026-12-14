@@ -125,27 +125,48 @@ test.describe('pf-v6-radio', () => {
   });
 
   test('keeps body controls accessible and independent', async ({ page, browserName }) => {
-    await page.goto(`${origin}/components/v6-radio/demo/interactive-body/?rendering=chromeless`);
-    const free = page.locator('pf-v6-radio[value="free"]');
-    const pro = page.locator('pf-v6-radio[value="pro"]');
-    const action = page.getByRole('button', { name: 'Show plan details', exact: true });
+    await focusFixture(page, `
+      <fieldset role="radiogroup" aria-label="Options">
+        <pf-v6-radio id="body-first" name="body-test" checked>First option</pf-v6-radio>
+        <pf-v6-radio id="body-second" name="body-test">
+          Second option
+          <div slot="body">
+            <h3>Additional information</h3>
+            <a href="#body-details">Read more</a>
+            <button type="button">Body action</button>
+          </div>
+        </pf-v6-radio>
+      </fieldset>
+      <p id="body-details">Additional body content.</p>
+    `);
+    const first = page.locator('#body-first');
+    const second = page.locator('#body-second');
+    const action = page.getByRole('button', { name: 'Body action', exact: true });
+    await action.evaluate(button => {
+      button.addEventListener('click', () => {
+        button.dataset.activations = String(Number(button.dataset.activations ?? 0) + 1);
+      });
+    });
     await action.click();
-    await expect(free).toHaveJSProperty('checked', true);
-    await expect(pro).toHaveJSProperty('checked', false);
-    await expect(page.locator('#plan-details-output'))
-        .toContainText('Your selection has not changed');
+    await expect(action).toHaveAttribute('data-activations', '1');
+    await expect(first).toHaveJSProperty('checked', true);
+    await expect(second).toHaveJSProperty('checked', false);
     await action.focus();
     await page.keyboard.press('Space');
-    await expect(pro).toHaveJSProperty('checked', false);
+    await expect(action).toHaveAttribute('data-activations', '2');
+    await expect(second).toHaveJSProperty('checked', false);
+    await page.getByRole('link', { name: 'Read more', exact: true }).click();
+    await expect(first).toHaveJSProperty('checked', true);
+    await expect(second).toHaveJSProperty('checked', false);
     if (browserName === 'chromium') {
       const cdp = await page.context().newCDPSession(page);
       const { nodes } = await cdp.send('Accessibility.getFullAXTree');
       const roles = nodes.filter(node => !node.ignored)
           .map(node => `${node.role?.value}: ${node.name?.value}`);
-      expect(roles).toContain('radio: Pro tier');
-      expect(roles).toContain('button: Show plan details');
-      expect(roles).toContain('link: Read plan details');
-      expect(roles).toContain('heading: Pro plan details');
+      expect(roles).toContain('radio: Second option');
+      expect(roles).toContain('button: Body action');
+      expect(roles).toContain('link: Read more');
+      expect(roles).toContain('heading: Additional information');
       await cdp.detach();
     }
   });

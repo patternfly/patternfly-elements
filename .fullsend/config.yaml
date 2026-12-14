@@ -25,7 +25,8 @@ agents:
       model: google-vertex/gemini-3.8-flash
       source: review.yaml
       trigger: >-
-        event.transition.kind == "marked_ready"
+        (event.transition.kind == "marked_ready"
+        && event.actor.role in ["admin", "maintain", "write"])
         || (event.transition.kind == "label_changed"
         && event.transition.label.name == "ready-for-review"
         && event.transition.label.action == "added"

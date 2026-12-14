@@ -1,0 +1,35 @@
+---
+name: Controlled
+description: A controlled radio example.
+---
+<fieldset id="controlled-group" role="radiogroup" aria-labelledby="controlled-legend">
+  <legend id="controlled-legend">Controlled radio</legend>
+  <pf-v6-radio id="controlled-a" name="radio-controlled" value="a" checked>Controlled Radio</pf-v6-radio>
+  <pf-v6-radio id="controlled-b" name="radio-controlled" value="b">Controlled Radio</pf-v6-radio>
+</fieldset>
+<button id="select-b" type="button">Select second option programmatically</button>
+<output id="controlled-value" aria-live="polite">Selected: a</output>
+
+<script type="module">
+  import '@patternfly/elements/pf-v6-radio/pf-v6-radio.js';
+
+  const radios = [...document.querySelectorAll('#controlled-group pf-v6-radio')];
+  const output = document.getElementById('controlled-value');
+  let selected = 'a';
+
+  function renderSelection() {
+    for (const radio of radios) {
+      radio.checked = radio.value === selected;
+    }
+    output.textContent = `Selected: ${selected}`;
+  }
+
+  document.getElementById('controlled-group').addEventListener('change', event => {
+    selected = event.target.value;
+    renderSelection();
+  });
+  document.getElementById('select-b').addEventListener('click', () => {
+    selected = 'b';
+    renderSelection();
+  });
+</script>

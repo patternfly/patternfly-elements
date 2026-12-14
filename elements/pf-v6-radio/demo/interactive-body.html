@@ -1,0 +1,31 @@
+---
+name: Interactive body
+description: Body headings, links, and buttons keep their own semantics and do not select the enclosing radio when activated.
+---
+<fieldset role="radiogroup" aria-labelledby="interactive-legend">
+  <legend id="interactive-legend">Service plan</legend>
+  <pf-v6-radio name="interactive-plan" value="free" checked>Free tier</pf-v6-radio>
+  <pf-v6-radio name="interactive-plan" value="pro" ssr-hint-has-slotted="body">
+    Pro tier
+    <div slot="body">
+      <h3>Pro plan details</h3>
+      <p>Additional capacity and support are available with this plan.</p>
+      <a href="#plan-details">Read plan details</a>
+      <button id="show-plan-details" type="button">Show plan details</button>
+    </div>
+  </pf-v6-radio>
+</fieldset>
+
+<section id="plan-details" aria-labelledby="plan-details-title">
+  <h2 id="plan-details-title">Plan information</h2>
+  <output id="plan-details-output" aria-live="polite"></output>
+</section>
+
+<script type="module">
+  import '@patternfly/elements/pf-v6-radio/pf-v6-radio.js';
+
+  document.getElementById('show-plan-details').addEventListener('click', () => {
+    document.getElementById('plan-details-output').textContent =
+      'Pro includes additional capacity and support. Your selection has not changed.';
+  });
+</script>

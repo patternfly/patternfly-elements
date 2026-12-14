@@ -32,6 +32,7 @@ import '@patternfly/elements/pf-v6-avatar/pf-v6-avatar.js';
 import '@patternfly/elements/pf-v6-background-image/pf-v6-background-image.js';
 import '@patternfly/elements/pf-v6-badge/pf-v6-badge.js';
 import '@patternfly/elements/pf-v6-banner/pf-v6-banner.js';
+import '@patternfly/elements/pf-v6-radio/pf-v6-radio.js';
 import '@patternfly/elements/pf-v6-spinner/pf-v6-spinner.js';
 import '@patternfly/elements/pf-v6-switch/pf-v6-switch.js';
 import '@patternfly/elements/pf-v6-timestamp/pf-v6-timestamp.js';

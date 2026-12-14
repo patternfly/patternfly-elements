@@ -1,0 +1,13 @@
+---
+name: Label wraps
+description: The host is the form control, so clicking the label or the space beside it selects the radio without a separate label-wrapping option.
+---
+<fieldset role="radiogroup" aria-labelledby="wraps-legend">
+  <legend id="wraps-legend">Label wraps</legend>
+  <pf-v6-radio name="radio-wraps" value="a">Label wraps input example</pf-v6-radio>
+  <pf-v6-radio name="radio-wraps" value="b">Second option</pf-v6-radio>
+</fieldset>
+
+<script type="module">
+  import '@patternfly/elements/pf-v6-radio/pf-v6-radio.js';
+</script>

@@ -1,0 +1,19 @@
+---
+name: With description
+description: A radio with a description below the label.
+---
+<fieldset role="radiogroup" aria-labelledby="description-legend">
+  <legend id="description-legend">Radio with description example</legend>
+  <pf-v6-radio name="radio-description" checked
+               description="Single-tenant cloud service hosted and managed by Red Hat that offers high-availability enterprise-grade clusters in a virtual private cloud on AWS or GCP.">
+    Radio with description example
+  </pf-v6-radio>
+  <pf-v6-radio name="radio-description"
+               description="Single-tenant cloud service hosted and managed by Red Hat that offers high-availability enterprise-grade clusters in a virtual private cloud on AWS or GCP.">
+    Radio with description example
+  </pf-v6-radio>
+</fieldset>
+
+<script type="module">
+  import '@patternfly/elements/pf-v6-radio/pf-v6-radio.js';
+</script>

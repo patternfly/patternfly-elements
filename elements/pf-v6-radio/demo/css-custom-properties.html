@@ -1,0 +1,20 @@
+---
+name: CSS custom properties
+description: Override the same radio accent and label tokens used by PatternFly React.
+---
+<fieldset id="themed-radios" role="radiogroup" aria-labelledby="themed-legend">
+  <legend id="themed-legend">Themed choices</legend>
+  <pf-v6-radio name="radio-themed" checked>First option</pf-v6-radio>
+  <pf-v6-radio name="radio-themed">Second option</pf-v6-radio>
+</fieldset>
+
+<style>
+  #themed-radios {
+    --pf-v6-c-radio--AccentColor: #6753ac;
+    --pf-v6-c-radio__label--FontWeight: 600;
+  }
+</style>
+
+<script type="module">
+  import '@patternfly/elements/pf-v6-radio/pf-v6-radio.js';
+</script>

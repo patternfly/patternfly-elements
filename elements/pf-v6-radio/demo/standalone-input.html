@@ -1,0 +1,13 @@
+---
+name: Standalone input
+description: A radio without a visible label; an accessible-label attribute provides the accessible name.
+---
+<fieldset role="radiogroup" aria-labelledby="standalone-legend">
+  <legend id="standalone-legend">Standalone input</legend>
+  <pf-v6-radio name="radio-standalone" accessible-label="First option"></pf-v6-radio>
+  <pf-v6-radio name="radio-standalone" accessible-label="Second option"></pf-v6-radio>
+</fieldset>
+
+<script type="module">
+  import '@patternfly/elements/pf-v6-radio/pf-v6-radio.js';
+</script>

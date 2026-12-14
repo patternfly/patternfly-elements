@@ -1,0 +1,563 @@
+import { LitElement, html, isServer, type PropertyValues, type TemplateResult } from 'lit';
+import { customElement } from 'lit/decorators/custom-element.js';
+import { property } from 'lit/decorators/property.js';
+import { InternalsController } from '@patternfly/pfe-core/controllers/internals-controller.js';
+import { SlotController } from '@patternfly/pfe-core/controllers/slot-controller.js';
+
+import styles from './pf-v6-radio.css';
+
+/**
+ * Radio-group registry, keyed by root node then by `name`.
+ * Mutual exclusion, arrow-key cycling, and roving tabindex are computed
+ * over members of the same group, i.e. radios which share a root node
+ * and a `name`, with mutual exclusion scoped to the owning form.
+ */
+const groups = new WeakMap<Node, Map<string, Set<PfV6Radio>>>();
+
+function getGroup(radio: PfV6Radio): Set<PfV6Radio> {
+  const root = radio.getRootNode();
+  let byName = groups.get(root);
+  if (!byName) {
+    byName = new Map();
+    groups.set(root, byName);
+  }
+  const name = radio.name ?? '';
+  let group = byName.get(name);
+  if (!group) {
+    group = new Set();
+    byName.set(name, group);
+  }
+  return group;
+}
+
+/**
+ * Members of `radio`'s group, in document order.
+ * @param radio - Radio whose group to enumerate
+ */
+function getGroupMembers(radio: PfV6Radio): PfV6Radio[] {
+  if (!radio.name) {
+    return radio.isConnected ? [radio] : [];
+  }
+  return Array.from(getGroup(radio))
+      .filter(member => member.isConnected
+          && member.name === radio.name
+          && member.form === radio.form)
+      .sort((a, b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+}
+
+/** Position of the label relative to the radio button. */
+export type RadioLabelPosition = 'start' | 'end';
+
+/**
+ * Whether `radio` is disabled by its author or by an ancestor
+ * `<fieldset disabled>`.
+ */
+const formDisabled = new WeakSet<PfV6Radio>();
+
+// Keep author intent separate from the tabindex written by roving focus.
+// In particular, a generated -1 must never become an authored exclusion when
+// an element is updated or moved to another parent.
+const authoredTabIndexes = new WeakMap<PfV6Radio, number>();
+const updatingTabIndex = new WeakSet<PfV6Radio>();
+
+function isDisabled(radio: PfV6Radio): boolean {
+  return radio.disabled || formDisabled.has(radio);
+}
+
+/**
+ * Applies the roving-tabindex pattern to `radio`'s group:
+ * the checked radio is tabbable; if none is checked, the first enabled
+ * radio is tabbable; all others are removed from tab order.
+ * @param radio - Radio whose group to update
+ */
+function updateTabIndexes(radio: PfV6Radio): void {
+  const members = getGroupMembers(radio);
+  for (const member of members) {
+    if (!authoredTabIndexes.has(member)) {
+      authoredTabIndexes.set(member, member.hasAttribute('tabindex') ? member.tabIndex : 0);
+    }
+  }
+  const candidates = members.filter(member =>
+    !isDisabled(member) && (authoredTabIndexes.get(member) ?? 0) >= 0);
+  const target = candidates.find(member => member.checked) ?? candidates[0];
+  for (const member of members) {
+    const tabIndex = member === target ? authoredTabIndexes.get(member) ?? 0 : -1;
+    if (!member.hasAttribute('tabindex') || member.tabIndex !== tabIndex) {
+      updatingTabIndex.add(member);
+      try {
+        member.tabIndex = tabIndex;
+      } finally {
+        updatingTabIndex.delete(member);
+      }
+    }
+  }
+}
+
+/**
+ * Provides mutually exclusive choices for forms. Radios MUST share a name,
+ * root, and form owner to group. Authors SHOULD label the radiogroup.
+ * AVOID unnamed controls: supply label text, a native label, or accessible-label.
+ * Keyboard: Tab enters, arrows navigate and select, Space selects.
+ * Uses the ARIA radio role and native form submission.
+ *
+ * @summary Form control for mutually exclusive choices
+ *
+ * @slot - Label text displayed beside the radio button
+ * @slot description - Secondary text below the label; takes precedence over the `description` attribute
+ * @slot body - Additional content below the description
+ *
+ * @fires {Event} change - Fires when the radio is checked by user interaction.
+ *         Cancelable: call `preventDefault()` to reject the state change.
+ *         No detail payload; read `checked` and `value` from the event target.
+ *
+ * @cssprop {<length>} --pf-v6-c-radio--GridGap - Gap between radio button, label, and body rows {@default 0.5rem 0.5rem}
+ * @cssprop {<color>} --pf-v6-c-radio--AccentColor - Radio button accent color when checked. Overrides the `--pf-t--global--icon--color--brand--default` design token. {@default light-dark(#0066cc, #92c5f9)}
+ * @cssprop {<length>} --pf-v6-c-radio--m-standalone--before--Inset - Extends the standalone radio's clickable area {@default -0.5rem}
+ * @cssprop {<length>} --pf-v6-c-radio__label--FontSize - Label font size. Overrides the `--pf-t--global--font--size--body--default` design token. {@default 0.875rem}
+ * @cssprop {<number>} --pf-v6-c-radio__label--LineHeight - Label line height. Overrides the `--pf-t--global--font--line-height--body` design token. {@default 1.5}
+ * @cssprop {<font-weight>} --pf-v6-c-radio__label--FontWeight - Label font weight. Overrides the `--pf-t--global--font--weight--body--default` design token. {@default 400}
+ * @cssprop {<color>} --pf-v6-c-radio__label--Color - Label text color. Overrides the `--pf-t--global--text--color--regular` design token. {@default light-dark(#151515, #ffffff)}
+ * @cssprop {<color>} --pf-v6-c-radio__label--disabled--Color - Label text color when disabled. Overrides the `--pf-t--global--text--color--disabled` design token. {@default light-dark(#a3a3a3, #707070)}
+ * @cssprop {<length>} --pf-v6-c-radio__input--TranslateY - Vertical offset aligning the radio button with the first label line
+ * @cssprop {<color>} --pf-v6-c-radio__description--Color - Description text color. Overrides the `--pf-t--global--text--color--subtle` design token. {@default light-dark(#4d4d4d, #c7c7c7)}
+ * @cssprop {<length>} --pf-v6-c-radio__description--FontSize - Description font size. Overrides the `--pf-t--global--font--size--body--sm` design token. {@default 0.75rem}
+ * @cssprop {<length>} --pf-v6-c-radio__body--MarginBlockStart - Body top margin. Overrides the `--pf-t--global--spacer--sm` design token. {@default 0.5rem}
+ * @cssprop {<length>} --pf-v6-c-radio__input--first-child--MarginInlineStart - Prevents clipping at the radio's inline-start edge {@default 1px}
+ * @cssprop {<length>} --pf-v6-c-radio__input--last-child--MarginInlineEnd - Prevents clipping at the radio's inline-end edge {@default 1px}
+ * @cssprop {<length>} --pf-v6-c-radio__input--focus--OutlineWidth - Focus outline width. Overrides the `--pf-t--global--border--width--strong` design token. {@default 2px}
+ * @cssprop {<color>} --pf-v6-c-radio__input--focus--OutlineColor - Focus outline color. Overrides the `--pf-t--global--color--brand--default` design token. {@default light-dark(#0066cc, #92c5f9)}
+ * @cssprop {<length>} --pf-v6-c-radio__input--focus--OutlineOffset - Focus outline offset. Overrides the `--pf-t--global--spacer--xs` design token. {@default 0.25rem}
+ * @cssprop --pf-t--global--font--family--body - Design token for the label, description, and body font family
+ * @cssprop --pf-t--global--font--size--body--default - Design token for the label and body font size
+ * @cssprop --pf-t--global--font--size--body--sm - Design token for the description font size
+ * @cssprop --pf-t--global--font--line-height--body - Design token for text line height
+ * @cssprop --pf-t--global--font--weight--body--default - Design token for label font weight
+ * @cssprop --pf-t--global--icon--color--brand--default - Design token for the checked radio accent
+ * @cssprop --pf-t--global--text--color--regular - Design token for label and body text color
+ * @cssprop --pf-t--global--text--color--disabled - Design token for disabled label text color
+ * @cssprop --pf-t--global--text--color--subtle - Design token for description text color
+ * @cssprop --pf-t--global--spacer--sm - Design token for row gaps and body spacing
+ * @cssprop --pf-t--global--spacer--xs - Design token for focus ring offset
+ * @cssprop --pf-t--global--color--brand--default - Design token for focus ring color
+ * @cssprop --pf-t--global--border--width--strong - Design token for focus ring width
+ */
+@customElement('pf-v6-radio')
+export class PfV6Radio extends LitElement {
+  static readonly styles: CSSStyleSheet[] = [styles];
+
+  static readonly formAssociated = true;
+
+  static override get observedAttributes(): string[] {
+    // These are native HTMLElement attributes, not additional component
+    // properties. Observe them without shadowing the platform's ARIA/tabIndex
+    // accessors; Lit still handles all decorated properties via super.
+    return [...super.observedAttributes, 'aria-label', 'aria-labelledby', 'tabindex'];
+  }
+
+  /**
+   * Position of the label relative to the radio button. Defaults to `end`.
+   */
+  @property({ reflect: true, attribute: 'label-position' }) labelPosition?: RadioLabelPosition;
+
+  /** Accessible label for the radio when there is no visible label text. */
+  @property({ reflect: true, attribute: 'accessible-label' }) accessibleLabel?: string;
+
+  /** Whether the radio is checked. Setting this property unchecks its group peers. */
+  @property({ reflect: true, type: Boolean })
+  get checked(): boolean {
+    return this.#checked;
+  }
+
+  set checked(value: boolean) {
+    const previous = this.#checked;
+    this.#checked = Boolean(value);
+    this.#internals.setFormValue(
+      this.#checked ? this.value : null,
+      this.#checked ? 'checked' : 'unchecked',
+    );
+    if (!isServer && this.isConnected) {
+      this.#enforceSelection();
+      updateTabIndexes(this);
+    }
+    this.requestUpdate('checked', previous);
+  }
+
+  /** Whether the radio is disabled. */
+  @property({ reflect: true, type: Boolean }) disabled = false;
+
+  /** Group name; radios with the same root, form owner, and non-empty name are mutually exclusive. */
+  @property({ reflect: true }) name?: string;
+
+  /** Form value submitted when this radio is checked. */
+  @property() value = 'on';
+
+  /** Description text below the label. For rich content, use `slot="description"`. */
+  @property({ reflect: true }) description?: string;
+
+  /** Whether the radio value should be announced as invalid. */
+  @property({ reflect: true, type: Boolean }) invalid = false;
+
+  #internals = InternalsController.of(this, { role: 'radio' });
+
+  #slots = new SlotController(this, null, 'description', 'body');
+
+  #checked = false;
+
+  #initialChecked = false;
+
+  #initialized = false;
+
+  #warned = false;
+
+  #groupRoot: Node | undefined;
+
+  #groupName: string | undefined;
+
+  #contentObserver = new MutationObserver(() => this.requestUpdate());
+
+  /** Native labels associated with the radio via `for` or label nesting. */
+  get labels(): NodeListOf<HTMLLabelElement> {
+    return this.#internals.labels as NodeListOf<HTMLLabelElement>;
+  }
+
+  /** The radio's owning form, including an explicit `form` attribute. */
+  get form(): HTMLFormElement | null {
+    return this.#internals.form;
+  }
+
+  /**
+   * Whether the light DOM contains default-slot label content.
+   * Computed synchronously from child nodes because `SlotController`
+   * initializes only after the first render.
+   */
+  get #hasLightLabel(): boolean {
+    if (isServer) {
+      return this.hasAttribute('ssr-hint-has-slotted-default') || !this.accessibleLabel;
+    }
+    return [...this.childNodes].some(node => {
+      if (node instanceof Element) {
+        return !node.hasAttribute('slot');
+      } else {
+        return !!node.textContent?.trim();
+      }
+    });
+  }
+
+  get #lightLabelText(): string {
+    if (isServer) {
+      return '';
+    }
+    return [...this.childNodes]
+        .filter(node => !(node instanceof Element) || !node.hasAttribute('slot'))
+        .map(node => node.textContent ?? '')
+        .join('')
+        .trim();
+  }
+
+  get #hasAuthorName(): boolean {
+    return !!(this.getAttribute('aria-label')?.trim()
+      || this.getAttribute('aria-labelledby')?.trim());
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    if (!isServer) {
+      if (!this.#initialized) {
+        this.#initialChecked = this.checked;
+        if (!authoredTabIndexes.has(this)) {
+          authoredTabIndexes.set(this, this.hasAttribute('tabindex') ? this.tabIndex : 0);
+        }
+        this.#initialized = true;
+      }
+      this.#contentObserver.observe(this, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ['slot', 'aria-label', 'hidden'],
+      });
+      if (this.name) {
+        this.#groupRoot = this.getRootNode();
+        this.#groupName = this.name;
+        getGroup(this).add(this);
+      }
+      this.#enforceSelection();
+      updateTabIndexes(this);
+      this.addEventListener('click', this.#onClick);
+      this.addEventListener('keydown', this.#onKeydown);
+    }
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.#contentObserver.disconnect();
+    if (this.#groupRoot && this.#groupName !== undefined) {
+      const group = groups.get(this.#groupRoot)?.get(this.#groupName);
+      group?.delete(this);
+      for (const member of group ?? []) {
+        updateTabIndexes(member);
+      }
+      if (!group?.size) {
+        groups.get(this.#groupRoot)?.delete(this.#groupName);
+      }
+    }
+    this.#groupRoot = undefined;
+    this.#groupName = undefined;
+    this.removeEventListener('click', this.#onClick);
+    this.removeEventListener('keydown', this.#onKeydown);
+  }
+
+  override attributeChangedCallback(name: string, old: string | null, value: string | null): void {
+    super.attributeChangedCallback(name, old, value);
+    if (name === 'tabindex') {
+      if (!updatingTabIndex.has(this)) {
+        authoredTabIndexes.set(this, value === null ? 0 : this.tabIndex);
+        if (this.isConnected) {
+          updateTabIndexes(this);
+        }
+      }
+    } else if (name === 'aria-label' || name === 'aria-labelledby') {
+      this.requestUpdate();
+    }
+  }
+
+  formDisabledCallback(disabled: boolean): void {
+    // FACE elements have native disabled semantics: the browser invokes this
+    // callback for ancestor `<fieldset disabled>` changes *and* for the
+    // element's own `disabled` attribute. Form-disabled state is tracked
+    // separately from the `disabled` property: reflecting the attribute here
+    // would pin the element in the natively-disabled state, preventing
+    // `formDisabledCallback(false)` from firing when a fieldset is re-enabled.
+    if (disabled) {
+      formDisabled.add(this);
+    } else {
+      formDisabled.delete(this);
+    }
+    this.requestUpdate();
+  }
+
+  formResetCallback(): void {
+    this.checked = this.#initialChecked;
+  }
+
+  /**
+   * Restores the browser's saved selection without changing markup defaults
+   * or emitting a user interaction event. Restoration state is separate from
+   * the submitted value so an unchecked or disabled radio is unambiguous.
+   * @param state - Selection state previously supplied to setFormValue
+   * @param mode - Whether the browser is restoring history or completing a form
+   */
+  formStateRestoreCallback(
+    state: string | File | FormData | null,
+    mode: 'restore' | 'autocomplete',
+  ): void {
+    if ((mode === 'restore' || mode === 'autocomplete')
+        && (state === 'checked' || state === 'unchecked')) {
+      this.checked = state === 'checked';
+    }
+  }
+
+  formAssociatedCallback(): void {
+    if (!isServer && this.isConnected) {
+      this.#enforceSelection();
+      for (const member of getGroup(this)) {
+        updateTabIndexes(member);
+      }
+    }
+  }
+
+  override willUpdate(changed: PropertyValues<this>): void {
+    if (!isServer) {
+      if (changed.has('name') && this.isConnected) {
+        if (this.#groupRoot && this.#groupName !== undefined) {
+          const oldGroup = groups.get(this.#groupRoot)?.get(this.#groupName);
+          oldGroup?.delete(this);
+          for (const member of oldGroup ?? []) {
+            updateTabIndexes(member);
+          }
+          if (!oldGroup?.size) {
+            groups.get(this.#groupRoot)?.delete(this.#groupName);
+          }
+        }
+        this.#groupRoot = undefined;
+        this.#groupName = undefined;
+        if (this.name) {
+          this.#groupRoot = this.getRootNode();
+          this.#groupName = this.name;
+          getGroup(this).add(this);
+        }
+      }
+
+      if (changed.has('checked') || changed.has('name')) {
+        this.#enforceSelection();
+      }
+      updateTabIndexes(this);
+    }
+
+    this.#internals.ariaChecked = String(!!this.checked);
+    this.#internals.ariaDisabled = String(isDisabled(this));
+    this.#internals.ariaInvalid = String(this.invalid);
+    this.#internals.ariaLabel = this.accessibleLabel?.trim()
+        || (!isServer && this.#lightLabelText)
+        || null;
+    this.#internals.setFormValue(
+      this.checked ? this.value : null,
+      this.checked ? 'checked' : 'unchecked',
+    );
+  }
+
+  override updated(): void {
+    if (!isServer) {
+      const label = !this.#hasAuthorName && !this.accessibleLabel?.trim() && this.#hasLightLabel ?
+        this.renderRoot.querySelector('#label') : null;
+      const labelledBy = this.#internals.ariaLabelledByElements;
+      if (label ? labelledBy?.length !== 1 || labelledBy[0] !== label : !!labelledBy?.length) {
+        this.#internals.ariaLabelledByElements = label ? [label] : null;
+      }
+      const content = Array.from(this.children)
+          .filter(child => child.getAttribute('slot') === 'description');
+      const text = content.length ? content.map(child => child.textContent ?? '').join(' ').trim()
+        : this.description?.trim() || null;
+      // Same-tree slotted descriptions can be referenced directly. Keep a
+      // string fallback for own-shadow references and browsers with incomplete
+      // ElementInternals element-reflection support.
+      const references = content.length ? content
+        : text ? [this.renderRoot.querySelector('#description')!] : null;
+      const current = this.#internals.ariaDescribedByElements;
+      if ((current?.length ?? 0) !== (references?.length ?? 0)
+          || references?.some((element, index) => current?.[index] !== element)) {
+        this.#internals.ariaDescribedByElements = references;
+      }
+      if (this.#internals.ariaDescription !== text) {
+        this.#internals.ariaDescription = text;
+      }
+    }
+    if (!isServer && !this.#warned) {
+      const hasLabel = this.#hasLightLabel
+          || !!this.accessibleLabel?.trim()
+          || this.#hasAuthorName
+          || this.labels.length > 0;
+      if (!hasLabel) {
+        this.#warned = true;
+        // eslint-disable-next-line no-console
+        console.error(`${this.localName}: radio requires a label: slot light-DOM label text, associate a <label for="id">, or set accessible-label`);
+      }
+    }
+  }
+
+  override render(): TemplateResult<1> {
+    const standalone = !this.#hasLightLabel;
+    const classes = [
+      this.checked && 'checked',
+      isDisabled(this) && 'disabled',
+      standalone && 'standalone',
+      this.labelPosition === 'start' && 'reversed',
+    ].filter(Boolean).join(' ');
+    return html`
+      <div id="radio" class="${classes}">
+        <input id="input"
+               type="radio"
+               inert
+               aria-hidden="true"
+               tabindex="-1"
+               .checked=${this.checked}
+               ?disabled=${isDisabled(this)}>
+        <span id="label" class="${classes}" ?hidden=${standalone}>
+          <slot></slot>
+        </span>
+        <span id="description"
+              class="${classes}"
+              ?hidden=${!this.description && this.#slots.isEmpty('description')}>
+          <slot name="description">${this.description}</slot>
+        </span>
+        <slot id="body" name="body" ?hidden=${this.#slots.isEmpty('body')}></slot>
+      </div>
+    `;
+  }
+
+  #onClick(event: Event) {
+    if (event.composedPath().some(node => node !== this
+        && node instanceof Element
+        && node.matches('a[href], button, input, select, textarea, [contenteditable]'))) {
+      return;
+    }
+    // @ts-expect-error: firefox workaround for double-firing when radio is nested in a label
+    const { originalTarget, explicitOriginalTarget } = event;
+    if (explicitOriginalTarget) {
+      let labels: HTMLLabelElement[];
+      if (originalTarget === event.target
+          && !(labels = Array.from(this.labels)).includes(explicitOriginalTarget)
+          && labels.includes(this.closest('label') as HTMLLabelElement)) {
+        return;
+      }
+    }
+    this.#check();
+  }
+
+  #onKeydown(event: KeyboardEvent) {
+    if (isDisabled(this) || event.target !== this) {
+      return;
+    }
+    switch (event.key) {
+      case ' ':
+        // prevent page scroll; Space checks a radio but never unchecks it
+        event.preventDefault();
+        this.#check();
+        break;
+      case 'ArrowDown':
+      case 'ArrowRight':
+        event.preventDefault();
+        this.#cycle(1);
+        break;
+      case 'ArrowUp':
+      case 'ArrowLeft':
+        event.preventDefault();
+        this.#cycle(-1);
+        break;
+    }
+  }
+
+  #cycle(direction: 1 | -1) {
+    const members = getGroupMembers(this).filter(member => !isDisabled(member));
+    if (members.length === 0) {
+      return;
+    }
+    const index = members.indexOf(this);
+    const next = members[(index + direction + members.length) % members.length] ?? members[0];
+    if (next !== this) {
+      next.focus();
+      next.#check();
+    }
+  }
+
+  #check() {
+    if (isDisabled(this) || this.checked) {
+      return;
+    }
+    const previous = getGroupMembers(this).find(member => member.checked && member !== this);
+    this.checked = true;
+    if (!this.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }))) {
+      this.checked = false;
+      if (previous) {
+        previous.checked = true;
+      }
+    }
+  }
+
+  #enforceSelection(): void {
+    if (this.checked) {
+      for (const member of getGroupMembers(this)) {
+        if (member !== this && member.checked) {
+          // Native radios silently uncheck peers before firing change.
+          member.checked = false;
+        }
+      }
+    }
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'pf-v6-radio': PfV6Radio;
+  }
+}

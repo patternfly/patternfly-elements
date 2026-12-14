@@ -1,0 +1,171 @@
+:host {
+  display: block;
+  color-scheme: light dark;
+  vertical-align: middle;
+  cursor: pointer;
+  outline: none;
+  font-family: var(--pf-t--global--font--family--body, "Red Hat Text", Helvetica, Arial, sans-serif);
+  font-size: var(--pf-v6-c-radio__label--FontSize,
+    var(--pf-t--global--font--size--body--default, 0.875rem));
+  line-height: var(--pf-v6-c-radio__label--LineHeight,
+    var(--pf-t--global--font--line-height--body, 1.5));
+  color: var(--pf-t--global--text--color--regular, light-dark(#151515, #ffffff));
+}
+
+/* FACE elements match :disabled when disabled by an ancestor fieldset */
+:host([disabled]),
+:host(:disabled) {
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
+#radio {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  /** Gap between radio button, label, and body rows */
+  gap: var(--pf-v6-c-radio--GridGap,
+    var(--pf-t--global--spacer--sm, 0.5rem)
+    var(--pf-t--global--spacer--sm, 0.5rem));
+}
+
+#radio.standalone {
+  position: relative;
+  isolation: isolate;
+  display: inline-grid;
+  grid-template-columns: auto;
+  /** Minimum height of a standalone radio, matching one label line */
+  min-height: var(--pf-v6-c-radio--m-standalone--MinHeight,
+    calc(var(--pf-v6-c-radio__label--FontSize,
+        var(--pf-t--global--font--size--body--default, 0.875rem))
+      * var(--pf-v6-c-radio__label--LineHeight,
+        var(--pf-t--global--font--line-height--body, 1.5))));
+
+  &::before {
+    position: absolute;
+    inset: var(--pf-v6-c-radio--m-standalone--before--Inset,
+      calc(var(--pf-t--global--spacer--sm, 0.5rem) * -1));
+    z-index: -1;
+    pointer-events: auto;
+    cursor: inherit;
+    content: "";
+  }
+}
+
+#radio.reversed {
+  #input {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  #label {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  #description,
+  #body {
+    grid-column: 1;
+  }
+}
+
+#input {
+  /** Native radio accent color, matching PatternFly's brand icon token. */
+  accent-color: var(--pf-v6-c-radio--AccentColor,
+    var(--pf-t--global--icon--color--brand--default, light-dark(#0066cc, #92c5f9)));
+  box-sizing: border-box;
+  align-self: start;
+  justify-self: start;
+  /* The host owns focus, activation, accessibility, and form submission.
+     This inert input supplies the same platform-native visual as PF React. */
+  pointer-events: none;
+  margin: 0;
+  font-size: var(--pf-v6-c-radio__label--FontSize,
+    var(--pf-t--global--font--size--body--default, 0.875rem));
+  line-height: var(--pf-v6-c-radio__label--LineHeight,
+    var(--pf-t--global--font--line-height--body, 1.5));
+  /** Vertical offset aligning the radio button with the first label line */
+  translate: 0 var(--pf-v6-c-radio__input--TranslateY,
+    calc((var(--pf-v6-c-radio__label--LineHeight,
+          var(--pf-t--global--font--line-height--body, 1.5))
+        * var(--pf-v6-c-radio__label--FontSize,
+          var(--pf-t--global--font--size--body--default, 0.875rem)) / 2) - 50%));
+  /** Chrome clips the inline-start edge in containers with overflow hidden */
+  margin-inline-start: var(--pf-v6-c-radio__input--first-child--MarginInlineStart, 1px);
+  /** Chrome clips the inline-end edge in containers with overflow hidden */
+  margin-inline-end: var(--pf-v6-c-radio__input--last-child--MarginInlineEnd, 1px);
+}
+
+#radio.standalone #input {
+  align-self: center;
+  translate: none;
+}
+
+#label {
+  grid-column: 2;
+  /** Label font size. Overrides the `--pf-t--global--font--size--body--default` design token. */
+  font-size: var(--pf-v6-c-radio__label--FontSize,
+    var(--pf-t--global--font--size--body--default, 0.875rem));
+  /** Label line height. Overrides the `--pf-t--global--font--line-height--body` design token. */
+  line-height: var(--pf-v6-c-radio__label--LineHeight,
+    var(--pf-t--global--font--line-height--body, 1.5));
+  /** Label font weight. Overrides the `--pf-t--global--font--weight--body--default` design token. */
+  font-weight: var(--pf-v6-c-radio__label--FontWeight,
+    var(--pf-t--global--font--weight--body--default, 400));
+  /** Label text color. Overrides the `--pf-t--global--text--color--regular` design token. */
+  color: var(--pf-v6-c-radio__label--Color,
+    var(--pf-t--global--text--color--regular, light-dark(#151515, #ffffff)));
+
+  &.disabled {
+    /** Label text color (disabled). Overrides the `--pf-t--global--text--color--disabled` design token. */
+    color: var(--pf-v6-c-radio__label--disabled--Color,
+      var(--pf-t--global--text--color--disabled, light-dark(#a3a3a3, #707070)));
+  }
+}
+
+#label,
+#input {
+  justify-self: start;
+
+  &.disabled {
+    cursor: not-allowed;
+  }
+}
+
+#description {
+  grid-column: 2;
+  /** Description font size. Overrides the `--pf-t--global--font--size--body--sm` design token. */
+  font-size: var(--pf-v6-c-radio__description--FontSize,
+    var(--pf-t--global--font--size--body--sm, 0.75rem));
+  /** Description text color. Overrides the `--pf-t--global--text--color--subtle` design token. */
+  color: var(--pf-v6-c-radio__description--Color,
+    var(--pf-t--global--text--color--subtle, light-dark(#4d4d4d, #c7c7c7)));
+  line-height: var(--pf-v6-c-radio__label--LineHeight,
+    var(--pf-t--global--font--line-height--body, 1.5));
+}
+
+#body {
+  display: block;
+  grid-column: 2;
+  /** Body top margin. Overrides the `--pf-t--global--spacer--sm` design token. */
+  margin-block-start: var(--pf-v6-c-radio__body--MarginBlockStart,
+    var(--pf-t--global--spacer--sm, 0.5rem));
+}
+
+#label[hidden],
+#description[hidden],
+#body[hidden] {
+  display: none;
+}
+
+:host(:focus-visible) #input:not(:disabled) {
+  /** Focus outline width. Overrides the `--pf-t--global--border--width--strong` design token. */
+  outline: var(--pf-v6-c-radio__input--focus--OutlineWidth,
+    var(--pf-t--global--border--width--strong, 2px)) solid
+    /** Focus outline color. Overrides the `--pf-t--global--color--brand--default` design token. */
+    var(--pf-v6-c-radio__input--focus--OutlineColor,
+      var(--pf-t--global--color--brand--default, light-dark(#0066cc, #92c5f9)));
+  /** Focus outline offset. Overrides the `--pf-t--global--spacer--xs` design token. */
+  outline-offset: var(--pf-v6-c-radio__input--focus--OutlineOffset,
+    var(--pf-t--global--spacer--xs, 0.25rem));
+}

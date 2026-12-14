@@ -1,0 +1,32 @@
+---
+name: Form associated
+description: Radios participating in native form submission as form-associated custom elements.
+---
+<form id="radio-form">
+  <fieldset role="radiogroup" aria-labelledby="form-legend">
+    <legend id="form-legend">Form-associated radios</legend>
+    <pf-v6-radio name="plan" value="free" checked>Free tier</pf-v6-radio>
+    <pf-v6-radio name="plan" value="pro">Pro tier</pf-v6-radio>
+    <pf-v6-radio name="plan" value="enterprise">Enterprise tier</pf-v6-radio>
+  </fieldset>
+  <button type="submit">Submit</button>
+  <button type="reset">Reset</button>
+  <output id="submitted-plan" aria-live="polite"></output>
+</form>
+
+<p>
+  Select a plan, then
+  <a href="../?rendering=chromeless">open the basic demo</a>
+  and use your browser's Back button to check selection restoration.
+  Reset still returns to the original Free tier default.
+</p>
+
+<script type="module">
+  import '@patternfly/elements/pf-v6-radio/pf-v6-radio.js';
+
+  document.getElementById('radio-form').addEventListener('submit', event => {
+    event.preventDefault();
+    document.getElementById('submitted-plan').textContent =
+      `Submitted plan: ${new FormData(event.target).get('plan')}`;
+  });
+</script>

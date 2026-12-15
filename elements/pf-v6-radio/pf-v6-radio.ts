@@ -186,6 +186,7 @@ function updateTabIndexes(radio: PfV6Radio): void {
  *
  * @cssprop {<length>} --pf-v6-c-radio--GridGap - Gap between radio button, label, and body rows {@default 0.5rem 0.5rem}
  * @cssprop {<color>} --pf-v6-c-radio--AccentColor - Radio button accent color when checked. Overrides the `--pf-t--global--icon--color--brand--default` design token. {@default light-dark(#0066cc, #92c5f9)}
+ * @cssprop {<length>} --pf-v6-c-radio--m-standalone--MinHeight - Minimum height of a standalone radio, matching one label line {@default 1.3125rem}
  * @cssprop {<length>} --pf-v6-c-radio--m-standalone--before--Inset - Extends the standalone radio's clickable area {@default -0.5rem}
  * @cssprop {<length>} --pf-v6-c-radio__label--FontSize - Label font size. Overrides the `--pf-t--global--font--size--body--default` design token. {@default 0.875rem}
  * @cssprop {<number>} --pf-v6-c-radio__label--LineHeight - Label line height. Overrides the `--pf-t--global--font--line-height--body` design token. {@default 1.5}
@@ -245,10 +246,9 @@ export class PfV6Radio extends LitElement {
   set checked(value: boolean) {
     const previous = this.#checked;
     this.#checked = Boolean(value);
-    this.#internals.setFormValue(
-      this.#checked ? this.value : null,
-      this.#checked ? 'checked' : 'unchecked',
-    );
+    // Submit-time state must be correct synchronously: reading FormData right
+    // after assigning `checked` must not wait for the next update.
+    this.#updateFormValue();
     if (!isServer && this.isConnected) {
       this.#enforceSelection();
       updateTabIndexes(this);
@@ -282,6 +282,8 @@ export class PfV6Radio extends LitElement {
   #initialized = false;
 
   #warned = false;
+
+  #labelCheckFrame: number | undefined;
 
   #groupRoot: Node | undefined;
 
@@ -340,6 +342,14 @@ export class PfV6Radio extends LitElement {
       || this.getAttribute('aria-labelledby')?.trim());
   }
 
+  /** Whether any supported source supplies an accessible name. */
+  get #hasAccessibleName(): boolean {
+    return this.#hasLightLabel
+        || !!this.accessibleLabel?.trim()
+        || this.#hasAuthorName
+        || this.labels.length > 0;
+  }
+
   override connectedCallback(): void {
     super.connectedCallback();
     if (!isServer) {
@@ -378,6 +388,10 @@ export class PfV6Radio extends LitElement {
     this.#focusResizeObserver.disconnect();
     this.#stopWatchingViewport?.();
     this.#stopWatchingViewport = undefined;
+    if (this.#labelCheckFrame !== undefined) {
+      cancelAnimationFrame(this.#labelCheckFrame);
+      this.#labelCheckFrame = undefined;
+    }
     if (this.#groupRoot && this.#groupName !== undefined) {
       const group = groups.get(this.#groupRoot)?.get(this.#groupName);
       group?.delete(this);
@@ -445,8 +459,10 @@ export class PfV6Radio extends LitElement {
   }
 
   formAssociatedCallback(): void {
-    if (!isServer && this.isConnected) {
+    if (!isServer && this.isConnected && this.name) {
       this.#enforceSelection();
+      // Refresh the whole name bucket, not just this radio's form-filtered
+      // peers: members of the form it just left need a new tab entry point.
       for (const member of getGroup(this)) {
         updateTabIndexes(member);
       }
@@ -484,18 +500,19 @@ export class PfV6Radio extends LitElement {
     this.#internals.ariaChecked = String(!!this.checked);
     this.#internals.ariaDisabled = String(isDisabled(this));
     this.#internals.ariaInvalid = String(this.invalid);
-    this.#internals.ariaLabel = this.accessibleLabel?.trim()
-        || (!isServer && this.#lightLabelText)
+    // Visible label text wins; `accessible-label` only names an unlabelled
+    // control. A native naming attribute overrides both, per the platform's
+    // precedence of content attributes over ElementInternals.
+    this.#internals.ariaLabel = (!isServer && this.#lightLabelText)
+        || this.accessibleLabel?.trim()
         || null;
-    this.#internals.setFormValue(
-      this.checked ? this.value : null,
-      this.checked ? 'checked' : 'unchecked',
-    );
+    // Also covers a `value` change while checked, which the setter cannot see.
+    this.#updateFormValue();
   }
 
   override updated(): void {
     if (!isServer) {
-      const label = !this.#hasAuthorName && !this.accessibleLabel?.trim() && this.#hasLightLabel ?
+      const label = !this.#hasAuthorName && this.#hasLightLabel ?
         this.renderRoot.querySelector('#label') : null;
       const labelledBy = this.#internals.ariaLabelledByElements;
       if (label ? labelledBy?.length !== 1 || labelledBy[0] !== label : !!labelledBy?.length) {
@@ -519,16 +536,8 @@ export class PfV6Radio extends LitElement {
         this.#internals.ariaDescription = text;
       }
     }
-    if (!isServer && !this.#warned) {
-      const hasLabel = this.#hasLightLabel
-          || !!this.accessibleLabel?.trim()
-          || this.#hasAuthorName
-          || this.labels.length > 0;
-      if (!hasLabel) {
-        this.#warned = true;
-        // eslint-disable-next-line no-console
-        console.error(`${this.localName}: radio requires a label: slot light-DOM label text, associate a <label for="id">, or set accessible-label`);
-      }
+    if (!isServer) {
+      this.#checkLabel();
     }
   }
 
@@ -632,6 +641,17 @@ export class PfV6Radio extends LitElement {
     }
   }
 
+  /**
+   * Restoration state is kept separate from the submitted value so that an
+   * unchecked or disabled radio is unambiguous on restore.
+   */
+  #updateFormValue(): void {
+    this.#internals.setFormValue(
+      this.#checked ? this.value : null,
+      this.#checked ? 'checked' : 'unchecked',
+    );
+  }
+
   #enforceSelection(): void {
     if (this.checked) {
       for (const member of getGroupMembers(this)) {
@@ -641,6 +661,26 @@ export class PfV6Radio extends LitElement {
         }
       }
     }
+  }
+
+  /**
+   * Reports a radio that no source names. A named control returns here
+   * without scheduling work. Only an apparently-unnamed one is rechecked on
+   * the next frame, because label content can be appended after an update.
+   */
+  #checkLabel(): void {
+    if (this.#warned || this.#labelCheckFrame !== undefined || this.#hasAccessibleName) {
+      return;
+    }
+    this.#labelCheckFrame = requestAnimationFrame(() => {
+      this.#labelCheckFrame = undefined;
+      if (this.#warned || !this.isConnected || this.#hasAccessibleName) {
+        return;
+      }
+      this.#warned = true;
+      // eslint-disable-next-line no-console
+      console.error(`${this.localName}: radio requires a label: slot light-DOM label text, associate a <label for="id">, or set accessible-label`);
+    });
   }
 
   #refreshFocus(): void {

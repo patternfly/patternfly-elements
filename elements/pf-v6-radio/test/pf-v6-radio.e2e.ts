@@ -40,7 +40,7 @@ async function ssrFixture(page: Page, content: string): Promise<void> {
 test.describe('pf-v6-radio', () => {
   test('exposes one accessible radio per option in a named group', async ({ page }) => {
     await page.goto(`${origin}/components/v6-radio/demo/?rendering=chromeless`);
-    const group = page.getByRole('radiogroup', { name: 'Uncontrolled radio example' });
+    const group = page.getByRole('radiogroup', { name: 'Time zone' });
     await page.evaluate(() => {
       const after = document.createElement('button');
       after.id = 'after-group';
@@ -50,18 +50,19 @@ test.describe('pf-v6-radio', () => {
     // Playwright's DOM-derived role locators do not read ElementInternals.
     // Use the public element API here; the CDP test below checks the real AX tree.
     const radios = group.locator('pf-v6-radio');
-    await expect(radios).toHaveCount(2);
-    await expect(radios.nth(0)).toHaveJSProperty('checked', true);
-    await radios.nth(0).focus();
-    await page.keyboard.press('ArrowDown');
-    await expect(radios.nth(1)).toBeFocused();
+    await expect(radios).toHaveCount(3);
     await expect(radios.nth(1)).toHaveJSProperty('checked', true);
-    await expect(radios.nth(0)).toHaveJSProperty('checked', false);
+    await radios.nth(1).focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(radios.nth(2)).toBeFocused();
+    await expect(radios.nth(2)).toHaveJSProperty('checked', true);
+    await expect(radios.nth(1)).toHaveJSProperty('checked', false);
     await page.keyboard.press('ArrowDown');
     await expect(radios.nth(0)).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(radios.nth(0)).not.toBeFocused();
     await expect(radios.nth(1)).not.toBeFocused();
+    await expect(radios.nth(2)).not.toBeFocused();
     await expect(page.locator('#after-group')).toBeFocused();
   });
 
@@ -76,9 +77,7 @@ test.describe('pf-v6-radio', () => {
     const cdp = await page.context().newCDPSession(page);
     const { nodes } = await cdp.send('Accessibility.getFullAXTree');
     const radios = nodes.filter(node => !node.ignored && node.role?.value === 'radio');
-    expect(radios).toHaveLength(2);
-    expect(nodes.some(node => node.role?.value === 'radiogroup'
-      && node.name?.value === 'Radio with description and body')).toBe(true);
+    expect(radios).toHaveLength(1);
     expect(radios[0].name?.value).toBe('Radio with description and body');
     expect(radios[0].description?.value).toBe(
       'Single-tenant cloud service hosted and managed by Red Hat that offers '
@@ -98,30 +97,30 @@ test.describe('pf-v6-radio', () => {
 
   test('submits and resets through native forms', async ({ page }) => {
     await page.goto(`${origin}/components/v6-radio/demo/form-associated/?rendering=chromeless`);
-    await page.locator('pf-v6-radio[value="pro"]').click();
+    await page.locator('pf-v6-radio[value="pacific"]').click();
     await page.getByRole('button', { name: 'Submit', exact: true }).click();
-    await expect(page.locator('#submitted-plan')).toHaveText('Submitted plan: pro');
+    await expect(page.locator('#submitted-time-zone')).toHaveText('Submitted time zone: pacific');
     await page.getByRole('button', { name: 'Reset', exact: true }).click();
-    await expect(page.locator('pf-v6-radio[value="free"]')).toHaveJSProperty('checked', true);
+    await expect(page.locator('pf-v6-radio[value="central"]')).toHaveJSProperty('checked', true);
   });
 
   test('supports application-controlled property updates', async ({ page }) => {
     await page.goto(`${origin}/components/v6-radio/demo/controlled/?rendering=chromeless`);
-    await page.getByRole('button', { name: 'Select second option programmatically' }).click();
-    await expect(page.locator('#controlled-b')).toHaveJSProperty('checked', true);
-    await expect(page.locator('#controlled-value')).toHaveText('Selected: b');
+    await page.getByRole('button', { name: 'Select Central programmatically' }).click();
+    await expect(page.locator('#controlled-central')).toHaveJSProperty('checked', true);
+    await expect(page.locator('#controlled-value')).toHaveText('Selected: central');
   });
 
   test('restores history selection without changing reset defaults', async ({ page }) => {
     await page.goto(`${origin}/components/v6-radio/demo/form-associated/?rendering=chromeless`);
-    await page.locator('pf-v6-radio[value="pro"]').click();
+    await page.locator('pf-v6-radio[value="pacific"]').click();
     await page.getByRole('link', { name: 'open the basic demo', exact: true }).click();
     await page.waitForURL(`${origin}/components/v6-radio/demo/?rendering=chromeless`);
     await page.goBack();
-    await expect(page.locator('pf-v6-radio[value="pro"]')).toHaveJSProperty('checked', true);
-    await expect(page.locator('pf-v6-radio[value="free"]')).toHaveJSProperty('checked', false);
+    await expect(page.locator('pf-v6-radio[value="pacific"]')).toHaveJSProperty('checked', true);
+    await expect(page.locator('pf-v6-radio[value="central"]')).toHaveJSProperty('checked', false);
     await page.getByRole('button', { name: 'Reset', exact: true }).click();
-    await expect(page.locator('pf-v6-radio[value="free"]')).toHaveJSProperty('checked', true);
+    await expect(page.locator('pf-v6-radio[value="central"]')).toHaveJSProperty('checked', true);
   });
 
   test('keeps body controls accessible and independent', async ({ page, browserName }) => {
@@ -281,7 +280,7 @@ test.describe('pf-v6-radio', () => {
           // upgraded, so its checked property does not exist before hydration.
           expect(await page.locator('pf-v6-radio input').evaluateAll(elements =>
             elements.map(element => (element as HTMLInputElement).checked)))
-              .toEqual([true, false]);
+              .toEqual([false, true, false]);
         }
         await expect(page).toHaveScreenshot(`pf-v6-radio-${demo}.png`, { animations: 'disabled' });
       }

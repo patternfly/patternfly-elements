@@ -1,44 +1,28 @@
 {% renderOverview %}
   <fieldset role="radiogroup" aria-labelledby="overview-title">
-    <legend id="overview-title">Title</legend>
-    <pf-v6-radio name="title" value="mr">Mr</pf-v6-radio>
-    <pf-v6-radio name="title" value="miss" checked>Miss</pf-v6-radio>
+    <legend id="overview-title">Time zone</legend>
+    <pf-v6-radio name="time-zone-overview" value="eastern">Eastern</pf-v6-radio>
+    <pf-v6-radio name="time-zone-overview" value="central" checked>Central</pf-v6-radio>
+    <pf-v6-radio name="time-zone-overview" value="pacific">Pacific</pf-v6-radio>
   </fieldset>
 {% endrenderOverview %}
 
 {% band header="Usage" %}
   {% htmlexample %}
   <fieldset role="radiogroup" aria-labelledby="usage-title">
-    <legend id="usage-title">Title</legend>
-    <pf-v6-radio name="title" value="mr">Mr</pf-v6-radio>
-    <pf-v6-radio name="title" value="miss" checked>Miss</pf-v6-radio>
+    <legend id="usage-title">Time zone</legend>
+    <pf-v6-radio name="time-zone-usage" value="eastern">Eastern</pf-v6-radio>
+    <pf-v6-radio name="time-zone-usage" value="central" checked>Central</pf-v6-radio>
+    <pf-v6-radio name="time-zone-usage" value="pacific">Pacific</pf-v6-radio>
   </fieldset>
   {% endhtmlexample %}
-
-  ### Radio group semantics
-  Radios with the same non-empty `name` share selection and keyboard behavior.
-  As with PatternFly React's `FormGroup`, provide group semantics and an
-  accessible name on the containing element.
-
-  {% htmlexample %}
-  <div role="radiogroup" aria-labelledby="plan-label">
-    <span id="plan-label">Plan</span>
-    <pf-v6-radio name="plan-group" value="free">Free</pf-v6-radio>
-    <pf-v6-radio name="plan-group" value="pro">Pro</pf-v6-radio>
-  </div>
-  {% endhtmlexample %}
-
 
   ### Reversed
   Use the `label-position="start"` attribute to place the label before the
   radio button.
 
   {% htmlexample %}
-  <fieldset role="radiogroup" aria-labelledby="reversed-title">
-    <legend id="reversed-title">Title</legend>
-    <pf-v6-radio name="title2" value="mr" label-position="start">Mr</pf-v6-radio>
-    <pf-v6-radio name="title2" value="miss" label-position="start" checked>Miss</pf-v6-radio>
-  </fieldset>
+  <pf-v6-radio name="radio-reversed" label-position="start">Reversed radio example</pf-v6-radio>
   {% endhtmlexample %}
 
 
@@ -47,13 +31,10 @@
   text, or `slot="description"` for rich content.
 
   {% htmlexample %}
-  <fieldset role="radiogroup" aria-labelledby="description-plan">
-    <legend id="description-plan">Plan</legend>
-    <pf-v6-radio name="plan" value="pro" checked
-                 description="Single-tenant cloud service hosted and managed by Red Hat.">
-      Pro
-    </pf-v6-radio>
-  </fieldset>
+  <pf-v6-radio name="radio-description"
+               description="Single-tenant cloud service hosted and managed by Red Hat that offers high-availability enterprise-grade clusters in a virtual private cloud on AWS or GCP.">
+    Radio with description example
+  </pf-v6-radio>
   {% endhtmlexample %}
 
 
@@ -61,13 +42,10 @@
   Additional content below the description.
 
   {% htmlexample %}
-  <fieldset role="radiogroup" aria-labelledby="body-plan">
-    <legend id="body-plan">Plan</legend>
-    <pf-v6-radio name="plan2" value="pro" ssr-hint-has-slotted="body" checked>
-      Pro
-      <div slot="body">This is where custom content goes.</div>
-    </pf-v6-radio>
-  </fieldset>
+  <pf-v6-radio name="radio-body" ssr-hint-has-slotted="body">
+    Radio with body
+    <div slot="body">This is where custom content goes.</div>
+  </pf-v6-radio>
   {% endhtmlexample %}
 
 
@@ -76,28 +54,24 @@
   through `accessible-label` or native label/ARIA association.
 
   {% htmlexample %}
-  <fieldset role="radiogroup" aria-labelledby="standalone-title">
-    <legend id="standalone-title">Standalone</legend>
-    <pf-v6-radio name="standalone" accessible-label="Standalone input"></pf-v6-radio>
-  </fieldset>
+  <pf-v6-radio name="radio-standalone" accessible-label="Standalone input"></pf-v6-radio>
   {% endhtmlexample %}
 
 
   ### Disabled
 
   {% htmlexample %}
-  <fieldset role="radiogroup" aria-labelledby="disabled-title">
-    <legend id="disabled-title">Disabled</legend>
-    <pf-v6-radio name="disabled" disabled>Disabled radio example</pf-v6-radio>
-    <pf-v6-radio name="disabled" disabled checked>Disabled and checked radio example</pf-v6-radio>
-  </fieldset>
+  <pf-v6-radio name="radio-disabled" disabled>Disabled radio example</pf-v6-radio>
+  <pf-v6-radio name="radio-disabled-checked" disabled checked>Disabled and checked radio example</pf-v6-radio>
   {% endhtmlexample %}
 
   ### Accessible naming
 
   Native, non-empty `aria-labelledby` and `aria-label` values override the
-  internal label. `accessible-label` supplies a fallback for controls without
-  visible text. Removing a native naming attribute restores the fallback.
+  internal label. Otherwise visible label text names the control;
+  `accessible-label` names a radio that has no visible label text, and an
+  associated `<label for="id">` is the last resort. Removing a native naming
+  attribute re-resolves the name from the remaining sources.
 
   ### Keyboard focus
 
@@ -122,7 +96,7 @@
 
   {% htmlexample %}
   <pf-v6-radio name="validation-example" invalid
-               description="Select an available plan.">Unavailable plan</pf-v6-radio>
+               description="Select an available option.">Unavailable option</pf-v6-radio>
   {% endhtmlexample %}
 
 {% endband %}

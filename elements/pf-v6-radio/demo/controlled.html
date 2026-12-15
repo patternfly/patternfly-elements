@@ -3,19 +3,20 @@ name: Controlled
 description: A controlled radio example.
 ---
 <fieldset id="controlled-group" role="radiogroup" aria-labelledby="controlled-legend">
-  <legend id="controlled-legend">Controlled radio</legend>
-  <pf-v6-radio id="controlled-a" name="radio-controlled" value="a" checked>Controlled Radio</pf-v6-radio>
-  <pf-v6-radio id="controlled-b" name="radio-controlled" value="b">Controlled Radio</pf-v6-radio>
+  <legend id="controlled-legend">Time zone</legend>
+  <pf-v6-radio id="controlled-eastern" name="radio-controlled" value="eastern" checked>Eastern</pf-v6-radio>
+  <pf-v6-radio id="controlled-central" name="radio-controlled" value="central">Central</pf-v6-radio>
+  <pf-v6-radio id="controlled-pacific" name="radio-controlled" value="pacific">Pacific</pf-v6-radio>
 </fieldset>
-<button id="select-b" type="button">Select second option programmatically</button>
-<output id="controlled-value" aria-live="polite">Selected: a</output>
+<button id="select-central" type="button">Select Central programmatically</button>
+<output id="controlled-value" aria-live="polite">Selected: eastern</output>
 
 <script type="module">
   import '@patternfly/elements/pf-v6-radio/pf-v6-radio.js';
 
   const radios = [...document.querySelectorAll('#controlled-group pf-v6-radio')];
   const output = document.getElementById('controlled-value');
-  let selected = 'a';
+  let selected = 'eastern';
 
   function renderSelection() {
     for (const radio of radios) {
@@ -28,8 +29,8 @@ description: A controlled radio example.
     selected = event.target.value;
     renderSelection();
   });
-  document.getElementById('select-b').addEventListener('click', () => {
-    selected = 'b';
+  document.getElementById('select-central').addEventListener('click', () => {
+    selected = 'central';
     renderSelection();
   });
 </script>

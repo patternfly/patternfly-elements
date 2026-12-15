@@ -222,7 +222,7 @@ describe('<pf-v6-radio>', function() {
     let snapshot: A11yTreeSnapshot;
     beforeEach(async function() {
       radio = await createFixture<PfV6Radio>(html`
-        <pf-v6-radio id="custom-name" accessible-label="Custom fallback" aria-label="Author name">
+        <pf-v6-radio id="custom-name" accessible-label="Unlabelled fallback" aria-label="Author name">
           Visible label
         </pf-v6-radio>
       `);
@@ -239,8 +239,22 @@ describe('<pf-v6-radio>', function() {
         snapshot = await a11ySnapshot({ selector: '#custom-name' });
       });
 
-      it('restores accessible-label', function() {
-        expect(snapshot.name).to.equal('Custom fallback');
+      it('falls back to the visible label rather than accessible-label', function() {
+        expect(snapshot.name).to.equal('Visible label');
+      });
+    });
+
+    describe('removing the visible label', function() {
+      beforeEach(async function() {
+        radio.removeAttribute('aria-label');
+        radio.textContent = '';
+        await nextFrame();
+        await radio.updateComplete;
+        snapshot = await a11ySnapshot({ selector: '#custom-name' });
+      });
+
+      it('names the control with accessible-label', function() {
+        expect(snapshot.name).to.equal('Unlabelled fallback');
       });
     });
   });

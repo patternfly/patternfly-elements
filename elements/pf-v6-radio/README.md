@@ -1,57 +1,58 @@
-# pf-v6-radio
+# Radio
 
 A **radio** is used to present a user with a single choice from a set of two
-or more mutually exclusive options. Group radios by giving them the same
-non-empty `name` and placing them in a shared parent; a `<fieldset>` with a
-`<legend>` is recommended for accessibility.
+or more mutually exclusive options. Radios that share a non-empty `name`, a
+form owner, and a DOM root behave as one selection group; they do not need to
+be siblings. To expose that group to assistive technology, place the related
+radios in a labelled `radiogroup`, such as a `<fieldset>` with a `<legend>`.
 
 ## Usage
 
 ```html
-<fieldset role="radiogroup" aria-labelledby="title-legend">
-  <legend id="title-legend">Title</legend>
-  <pf-v6-radio name="title" value="mr">Mr</pf-v6-radio>
-  <pf-v6-radio name="title" value="miss" checked>Miss</pf-v6-radio>
+<fieldset role="radiogroup" aria-labelledby="time-zone-legend">
+  <legend id="time-zone-legend">Time zone</legend>
+  <pf-v6-radio name="time-zone" value="eastern">Eastern</pf-v6-radio>
+  <pf-v6-radio name="time-zone" value="central" checked>Central</pf-v6-radio>
+  <pf-v6-radio name="time-zone" value="pacific">Pacific</pf-v6-radio>
 </fieldset>
-```
-
-Radios sharing a non-empty `name` form a behavioral group. For explicit
-`radiogroup` semantics, follow PatternFly React's composition pattern: put the
-radios in a labeled container with `role="radiogroup"`.
-
-```html
-<div role="radiogroup" aria-labelledby="plan-label">
-  <span id="plan-label">Plan</span>
-  <pf-v6-radio name="plan" value="free">Free</pf-v6-radio>
-  <pf-v6-radio name="plan" value="pro">Pro</pf-v6-radio>
-</div>
 ```
 
 ### Without visible label
 
 ```html
-<pf-v6-radio name="title" accessible-label="Mr"></pf-v6-radio>
+<pf-v6-radio name="time-zone" accessible-label="Eastern"></pf-v6-radio>
 ```
 
 ### With external label
 
 ```html
-<pf-v6-radio id="mr" name="title"></pf-v6-radio>
-<label for="mr">Mr</label>
+<pf-v6-radio id="eastern" name="time-zone"></pf-v6-radio>
+<label for="eastern">Eastern</label>
 ```
 
 ### Accessible names and descriptions
 
-Non-empty native `aria-labelledby` and `aria-label` attributes take precedence
-over internal naming, using the browser's normal accessible-name order.
-`accessible-label` supplies a component-level fallback. Otherwise the visible
-label or associated native `<label>` names the control. Empty naming attributes
-are ignored, and adding or removing a native naming attribute updates the
-fallback automatically.
+The accessible name is resolved in this order:
+
+1. A non-empty native `aria-labelledby` or `aria-label` attribute, using the
+   browser's normal accessible-name order
+2. Visible label text in the default slot
+3. `accessible-label`, which names a radio that has no visible label text
+4. An associated native `<label for="id">`
+
+Empty naming attributes are ignored, and adding or removing a native naming
+attribute re-resolves the name automatically. Because `accessible-label` never
+replaces visible text, it cannot put the component in conflict with WCAG
+*Label in Name*; use the native `aria-label` attribute when an intentional
+override is required.
 
 An author-provided `aria-describedby` replaces, rather than merges with, the
 component's description. Removing it restores the component description. The
 element never removes or takes ownership of the author's attribute.
+
+If none of the four sources supply a name, the element reports a `console.error`
+on the frame after its first update, so label content added asynchronously is
+not falsely reported.
 
 Both an omitted `slot` attribute and an explicit `slot=""` assign label content
 to the default slot. Description and body slots are not used as label text.
@@ -93,7 +94,7 @@ from submission. Saving/restoring history and autofill state is browser-dependen
 | React prop | Notes |
 |---|---|
 | `id` | Not required for accessibility; the element manages its own label association via ARIA. Still available as the standard HTML `id` attribute for external `<label for>` |
-| `isLabelWrapped` | Unnecessary: the whole element is the form control, so the entire row (input, label, description, body) is already clickable |
+| `isLabelWrapped` | Unnecessary: the whole element is the form control, so the entire non-interactive row (input, label, description, body) is already clickable; nested links, buttons, and form controls keep their own behavior |
 | `component` | React-only rendering detail; the wrapper element is an implementation detail of the shadow DOM |
 | `className`, `inputClassName` | Not applicable to shadow DOM |
 | `ouiaId`, `ouiaSafe` | OUIA analytics is not implemented in web components |
@@ -111,7 +112,7 @@ from submission. Saving/restoring history and autofill state is browser-dependen
 | `isDisabled` | `disabled` | Dropped `is-` prefix per web component convention. Also propagates from a disabled `<fieldset>` |
 | `isValid` | `invalid` | Boolean flag with reversed polarity; sets the accessible invalid state |
 | `onChange` | `change` event | Standard DOM event; cancelable via `preventDefault()` to reject the state change |
-| `aria-label` | Native `aria-label` or `accessible-label` | The native attribute overrides internal naming; `accessible-label` supplies a fallback |
+| `aria-label` | Native `aria-label` or `accessible-label` | The native attribute overrides internal naming; `accessible-label` names a radio that has no visible label text |
 | `aria-labelledby` | Native `aria-labelledby` or external `<label for="id">` | Native ID references work within the same DOM root |
 | `name`, `value` | `name`, `value` | `value` defaults to `"on"`, matching native radio inputs |
 
@@ -159,3 +160,9 @@ For Lit server rendering, use the repository's `SlotController` hints:
 `ssr-hint-has-slotted="description body"` when those named slots are populated.
 The hints keep the slot containers visible before client JavaScript runs.
 The body and slots demos include them.
+
+Do not combine `accessible-label` with visible label text: the visible text
+names the control and `accessible-label` is ignored. If both are present
+anyway, add `ssr-hint-has-slotted-default`, because the server cannot inspect
+slotted children and would otherwise treat the radio as standalone and hide the
+label container until hydration.

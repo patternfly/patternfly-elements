@@ -4,21 +4,21 @@ description: Radios participating in native form submission as form-associated c
 ---
 <form id="radio-form">
   <fieldset role="radiogroup" aria-labelledby="form-legend">
-    <legend id="form-legend">Form-associated radios</legend>
-    <pf-v6-radio name="plan" value="free" checked>Free tier</pf-v6-radio>
-    <pf-v6-radio name="plan" value="pro">Pro tier</pf-v6-radio>
-    <pf-v6-radio name="plan" value="enterprise">Enterprise tier</pf-v6-radio>
+    <legend id="form-legend">Time zone</legend>
+    <pf-v6-radio name="time-zone" value="eastern">Eastern</pf-v6-radio>
+    <pf-v6-radio name="time-zone" value="central" checked>Central</pf-v6-radio>
+    <pf-v6-radio name="time-zone" value="pacific">Pacific</pf-v6-radio>
   </fieldset>
   <button type="submit">Submit</button>
   <button type="reset">Reset</button>
-  <output id="submitted-plan" aria-live="polite"></output>
+  <output id="submitted-time-zone" aria-live="polite"></output>
 </form>
 
 <p>
-  Select a plan, then
+  Select a time zone, then
   <a href="../?rendering=chromeless">open the basic demo</a>
   and use your browser's Back button to check selection restoration.
-  Reset still returns to the original Free tier default.
+  Reset still returns to the original Central time zone default.
 </p>
 
 <script type="module">
@@ -26,7 +26,7 @@ description: Radios participating in native form submission as form-associated c
 
   document.getElementById('radio-form').addEventListener('submit', event => {
     event.preventDefault();
-    document.getElementById('submitted-plan').textContent =
-      `Submitted plan: ${new FormData(event.target).get('plan')}`;
+    document.getElementById('submitted-time-zone').textContent =
+      `Submitted time zone: ${new FormData(event.target).get('time-zone')}`;
   });
 </script>

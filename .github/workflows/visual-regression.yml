@@ -24,7 +24,8 @@ on:
 jobs:
 
   e2e:
-    runs-on: ubuntu-latest
+    # Playwright 1.57 cannot install Chromium on ubuntu-latest (Ubuntu 26.04).
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

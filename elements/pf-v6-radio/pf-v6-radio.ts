@@ -604,14 +604,21 @@ export class PfV6Radio extends LitElement {
         this.#check();
         break;
       case 'ArrowDown':
-      case 'ArrowRight':
         event.preventDefault();
         this.#cycle(1);
         break;
       case 'ArrowUp':
-      case 'ArrowLeft':
         event.preventDefault();
         this.#cycle(-1);
+        break;
+      case 'ArrowRight':
+        event.preventDefault();
+        // Horizontal arrow keys follow visual order in RTL groups.
+        this.#cycle(getComputedStyle(this).direction === 'rtl' ? -1 : 1);
+        break;
+      case 'ArrowLeft':
+        event.preventDefault();
+        this.#cycle(getComputedStyle(this).direction === 'rtl' ? 1 : -1);
         break;
     }
   }

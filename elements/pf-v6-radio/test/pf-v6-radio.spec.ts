@@ -608,6 +608,67 @@ describe('<pf-v6-radio>', function() {
         });
       });
 
+      describe('pressing ArrowRight', function() {
+        beforeEach(async function() {
+          first.focus();
+          await sendKeys({ press: 'ArrowRight' });
+          await second.updateComplete;
+        });
+
+        it('checks and focuses the next radio in left-to-right direction', function() {
+          expect(document.activeElement).to.equal(second);
+          expect(second.checked).to.be.true;
+          expect(first.checked).to.be.false;
+        });
+      });
+
+      describe('pressing ArrowLeft from the first radio', function() {
+        beforeEach(async function() {
+          first.focus();
+          await sendKeys({ press: 'ArrowLeft' });
+          await third.updateComplete;
+        });
+
+        it('wraps to check and focus the last radio in left-to-right direction', function() {
+          expect(document.activeElement).to.equal(third);
+          expect(third.checked).to.be.true;
+        });
+      });
+
+      describe('in a right-to-left group', function() {
+        beforeEach(function() {
+          first.closest('fieldset')!.setAttribute('dir', 'rtl');
+        });
+
+        describe('pressing ArrowRight', function() {
+          beforeEach(async function() {
+            first.focus();
+            await sendKeys({ press: 'ArrowRight' });
+            await third.updateComplete;
+          });
+
+          it('checks and focuses the previous radio in right-to-left direction', function() {
+            expect(document.activeElement).to.equal(third);
+            expect(third.checked).to.be.true;
+            expect(first.checked).to.be.false;
+          });
+        });
+
+        describe('pressing ArrowLeft', function() {
+          beforeEach(async function() {
+            first.focus();
+            await sendKeys({ press: 'ArrowLeft' });
+            await second.updateComplete;
+          });
+
+          it('checks and focuses the next radio in right-to-left direction', function() {
+            expect(document.activeElement).to.equal(second);
+            expect(second.checked).to.be.true;
+            expect(first.checked).to.be.false;
+          });
+        });
+      });
+
       describe('pressing Space', function() {
         beforeEach(async function() {
           second.focus();

@@ -66,6 +66,38 @@ test.describe('pf-v6-radio', () => {
     await expect(page.locator('#after-group')).toBeFocused();
   });
 
+  test('uses bidi-aware horizontal arrow navigation', async ({ page }) => {
+    await focusFixture(page, `
+      <fieldset id="ltr" role="radiogroup" aria-label="LTR">
+        <pf-v6-radio name="ltr" value="one">One</pf-v6-radio>
+        <pf-v6-radio name="ltr" value="two">Two</pf-v6-radio>
+        <pf-v6-radio name="ltr" value="three">Three</pf-v6-radio>
+      </fieldset>
+      <fieldset id="rtl" dir="rtl" role="radiogroup" aria-label="RTL">
+        <pf-v6-radio name="rtl" value="one">One</pf-v6-radio>
+        <pf-v6-radio name="rtl" value="two">Two</pf-v6-radio>
+        <pf-v6-radio name="rtl" value="three">Three</pf-v6-radio>
+      </fieldset>
+    `);
+    const ltr = page.locator('#ltr pf-v6-radio');
+    const rtl = page.locator('#rtl pf-v6-radio');
+    await ltr.nth(0).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(ltr.nth(1)).toBeFocused();
+    await expect(ltr.nth(1)).toHaveJSProperty('checked', true);
+    await page.keyboard.press('ArrowLeft');
+    await expect(ltr.nth(0)).toBeFocused();
+    await expect(ltr.nth(0)).toHaveJSProperty('checked', true);
+
+    await rtl.nth(0).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(rtl.nth(2)).toBeFocused();
+    await expect(rtl.nth(2)).toHaveJSProperty('checked', true);
+    await page.keyboard.press('ArrowLeft');
+    await expect(rtl.nth(0)).toBeFocused();
+    await expect(rtl.nth(0)).toHaveJSProperty('checked', true);
+  });
+
   test('exposes labels, descriptions and grouping in the browser AX tree', async ({
     page, browserName,
   }) => {

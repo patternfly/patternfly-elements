@@ -106,6 +106,13 @@ describe('<pf-v6-radio>', function() {
       await element.updateComplete;
       expect(element.getAttribute('label-position')).to.equal('start');
     });
+
+    it('normalizes enum attribute values for the property', async function() {
+      element.setAttribute('label-position', 'START');
+      await element.updateComplete;
+      expect(element.labelPosition).to.equal('start');
+      expect(element.getAttribute('label-position')).to.equal('START');
+    });
   });
 
   describe('with slotted label text', function() {
@@ -473,6 +480,24 @@ describe('<pf-v6-radio>', function() {
         expect(element.checked).to.be.true;
         expect(snapshot.checked).to.be.true;
       });
+    });
+  });
+
+  describe('with external label and accessible-label', function() {
+    let snapshot: A11yTreeSnapshot;
+    beforeEach(async function() {
+      await createFixture<HTMLElement>(html`
+        <div>
+          <pf-v6-radio id="external-fallback"
+                       accessible-label="Fallback name"></pf-v6-radio>
+          <label for="external-fallback">Visible external label</label>
+        </div>
+      `);
+      snapshot = await a11ySnapshot({ selector: '#external-fallback' });
+    });
+
+    it('uses the visible external label before accessible-label', function() {
+      expect(snapshot.name).to.equal('Visible external label');
     });
   });
 

@@ -49,6 +49,16 @@ function getGroupMembers(radio: PfV6Radio): PfV6Radio[] {
 /** Position of the label relative to the radio button. */
 export type RadioLabelPosition = 'start' | 'end';
 
+const radioLabelPositionConverter = {
+  fromAttribute(value: string | null): RadioLabelPosition | undefined {
+    const normalized = value?.toLowerCase();
+    return normalized === 'start' || normalized === 'end' ? normalized : undefined;
+  },
+  toAttribute(value: RadioLabelPosition | undefined): string | null {
+    return value?.toLowerCase() ?? null;
+  },
+};
+
 /**
  * Whether `radio` is disabled by its author or by an ancestor
  * `<fieldset disabled>`.
@@ -95,6 +105,24 @@ function isAvailableForFocus(radio: PfV6Radio): boolean {
     return false;
   }
   return !Array.from(composedAncestors(radio)).some(element => element.hasAttribute('inert'));
+}
+
+function textAlternative(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return node.textContent ?? '';
+  }
+  if (!(node instanceof Element) || node.hasAttribute('hidden')
+      || node.getAttribute('aria-hidden')?.toLowerCase() === 'true') {
+    return '';
+  }
+  const ariaLabel = node.getAttribute('aria-label')?.trim();
+  if (ariaLabel) {
+    return ariaLabel;
+  }
+  if (node instanceof HTMLImageElement) {
+    return node.alt;
+  }
+  return Array.from(node.childNodes).map(textAlternative).join(' ');
 }
 
 /**
@@ -184,16 +212,16 @@ function updateTabIndexes(radio: PfV6Radio): void {
  *         Cancelable: call `preventDefault()` to reject the state change.
  *         No detail payload; read `checked` and `value` from the event target.
  *
- * @cssprop {<length>} --pf-v6-c-radio--GridGap - Gap between radio button, label, and body rows {@default 0.5rem 0.5rem}
+ * @cssprop {<length>} --pf-v6-c-radio--GridGap - Gap between radio button, label, and body rows; defaults to the `--pf-t--global--spacer--sm` design token {@default 0.5rem 0.5rem}
  * @cssprop {<color>} --pf-v6-c-radio--AccentColor - Radio button accent color when checked. Overrides the `--pf-t--global--icon--color--brand--default` design token. {@default light-dark(#0066cc, #92c5f9)}
- * @cssprop {<length>} --pf-v6-c-radio--m-standalone--MinHeight - Minimum height of a standalone radio, matching one label line {@default 1.3125rem}
- * @cssprop {<length>} --pf-v6-c-radio--m-standalone--before--Inset - Extends the standalone radio's clickable area {@default -0.5rem}
+ * @cssprop {<length>} --pf-v6-c-radio--m-standalone--MinHeight - Minimum height of a standalone radio, derived from the label font-size and line-height tokens {@default 1.3125rem}
+ * @cssprop {<length>} --pf-v6-c-radio--m-standalone--before--Inset - Extends the standalone radio's clickable area; defaults from the `--pf-t--global--spacer--sm` design token {@default -0.5rem}
  * @cssprop {<length>} --pf-v6-c-radio__label--FontSize - Label font size. Overrides the `--pf-t--global--font--size--body--default` design token. {@default 0.875rem}
  * @cssprop {<number>} --pf-v6-c-radio__label--LineHeight - Label line height. Overrides the `--pf-t--global--font--line-height--body` design token. {@default 1.5}
  * @cssprop {<font-weight>} --pf-v6-c-radio__label--FontWeight - Label font weight. Overrides the `--pf-t--global--font--weight--body--default` design token. {@default 400}
  * @cssprop {<color>} --pf-v6-c-radio__label--Color - Label text color. Overrides the `--pf-t--global--text--color--regular` design token. {@default light-dark(#151515, #ffffff)}
  * @cssprop {<color>} --pf-v6-c-radio__label--disabled--Color - Label text color when disabled. Overrides the `--pf-t--global--text--color--disabled` design token. {@default light-dark(#a3a3a3, #707070)}
- * @cssprop {<length>} --pf-v6-c-radio__input--TranslateY - Vertical offset aligning the radio button with the first label line
+ * @cssprop {<length>} --pf-v6-c-radio__input--TranslateY - Vertical offset aligning the radio button with the first label line, derived from label font-size and line-height tokens
  * @cssprop {<color>} --pf-v6-c-radio__description--Color - Description text color. Overrides the `--pf-t--global--text--color--subtle` design token. {@default light-dark(#4d4d4d, #c7c7c7)}
  * @cssprop {<length>} --pf-v6-c-radio__description--FontSize - Description font size. Overrides the `--pf-t--global--font--size--body--sm` design token. {@default 0.75rem}
  * @cssprop {<length>} --pf-v6-c-radio__body--MarginBlockStart - Body top margin. Overrides the `--pf-t--global--spacer--sm` design token. {@default 0.5rem}
@@ -226,13 +254,25 @@ export class PfV6Radio extends LitElement {
     // These are native HTMLElement attributes, not additional component
     // properties. Observe them without shadowing the platform's ARIA/tabIndex
     // accessors; Lit still handles all decorated properties via super.
-    return [...super.observedAttributes, 'aria-label', 'aria-labelledby', 'tabindex'];
+    return [
+      ...super.observedAttributes,
+      'aria-label',
+      'aria-labelledby',
+      'aria-describedby',
+      'aria-description',
+      'tabindex',
+    ];
   }
 
   /**
    * Position of the label relative to the radio button. Defaults to `end`.
    */
-  @property({ reflect: true, attribute: 'label-position' }) labelPosition?: RadioLabelPosition;
+  @property({
+    reflect: true,
+    attribute: 'label-position',
+    converter: radioLabelPositionConverter,
+  })
+  labelPosition?: RadioLabelPosition;
 
   /** Accessible label for the radio when there is no visible label text. */
   @property({ reflect: true, attribute: 'accessible-label' }) accessibleLabel?: string;
@@ -285,6 +325,12 @@ export class PfV6Radio extends LitElement {
 
   #labelCheckFrame: number | undefined;
 
+  #authorAriaLabel: string | null = null;
+
+  #authorAriaDescription: string | null = null;
+
+  #reflectingAriaAttributes = new Set<string>();
+
   #groupRoot: Node | undefined;
 
   #groupName: string | undefined;
@@ -332,13 +378,25 @@ export class PfV6Radio extends LitElement {
     return [...this.childNodes]
         .filter(node => node.nodeType === Node.TEXT_NODE
           || node instanceof Element && !node.getAttribute('slot'))
-        .map(node => node.textContent ?? '')
-        .join('')
+        .map(textAlternative)
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+  }
+
+  get #externalLabelText(): string {
+    if (isServer) {
+      return '';
+    }
+    return Array.from(this.labels)
+        .map(textAlternative)
+        .join(' ')
+        .replace(/\s+/g, ' ')
         .trim();
   }
 
   get #hasAuthorName(): boolean {
-    return !!(this.getAttribute('aria-label')?.trim()
+    return !!(this.#authorAriaLabel?.trim()
       || this.getAttribute('aria-labelledby')?.trim());
   }
 
@@ -417,7 +475,16 @@ export class PfV6Radio extends LitElement {
           updateTabIndexes(this);
         }
       }
-    } else if (name === 'aria-label' || name === 'aria-labelledby') {
+    } else if (name === 'aria-label' || name === 'aria-description') {
+      if (!this.#reflectingAriaAttributes.has(name)) {
+        if (name === 'aria-label') {
+          this.#authorAriaLabel = value;
+        } else {
+          this.#authorAriaDescription = value;
+        }
+        this.requestUpdate();
+      }
+    } else if (name === 'aria-labelledby' || name === 'aria-describedby') {
       this.requestUpdate();
     }
   }
@@ -500,12 +567,30 @@ export class PfV6Radio extends LitElement {
     this.#internals.ariaChecked = String(!!this.checked);
     this.#internals.ariaDisabled = String(isDisabled(this));
     this.#internals.ariaInvalid = String(this.invalid);
-    // Visible label text wins; `accessible-label` only names an unlabelled
-    // control. A native naming attribute overrides both, per the platform's
-    // precedence of content attributes over ElementInternals.
-    this.#internals.ariaLabel = (!isServer && this.#lightLabelText)
-        || this.accessibleLabel?.trim()
-        || null;
+    const slottedLabel = !isServer ? this.#lightLabelText : '';
+    const externalLabel = !isServer ? this.#externalLabelText : '';
+    const hasSSRLabelHint = isServer && this.hasAttribute('ssr-hint-has-slotted-default');
+    let fallbackLabel: string | null = null;
+    if (!this.#hasAuthorName) {
+      if (slottedLabel) {
+        fallbackLabel = slottedLabel;
+      } else if (externalLabel) {
+        fallbackLabel = externalLabel;
+      } else if (!hasSSRLabelHint) {
+        fallbackLabel = this.accessibleLabel?.trim() || null;
+      }
+    }
+    this.#internals.ariaLabel = fallbackLabel || null;
+    // Mirror host semantics for Firefox, where these ElementInternals ARIA
+    // properties are not currently exposed in the accessibility tree.
+    this.#syncHostAriaAttribute('role', 'radio');
+    this.#syncHostAriaAttribute('aria-checked', String(!!this.checked));
+    this.#syncHostAriaAttribute('aria-disabled', String(isDisabled(this)));
+    this.#syncHostAriaAttribute('aria-invalid', String(this.invalid));
+    this.#syncHostAriaAttribute(
+      'aria-label',
+      this.#hasAuthorName ? this.#authorAriaLabel : fallbackLabel,
+    );
     // Also covers a `value` change while checked, which the setter cannot see.
     this.#updateFormValue();
   }
@@ -520,21 +605,25 @@ export class PfV6Radio extends LitElement {
       }
       const content = Array.from(this.children)
           .filter(child => child.getAttribute('slot') === 'description');
-      const text = content.length ? content.map(child => child.textContent ?? '').join(' ').trim()
+      const text = content.length ? content.map(textAlternative).join(' ').trim()
         : this.description?.trim() || null;
+      const hasAuthorDescription = this.hasAttribute('aria-describedby')
+          || this.#authorAriaDescription !== null;
       // Same-tree slotted descriptions can be referenced directly. Keep a
       // string fallback for own-shadow references and browsers with incomplete
       // ElementInternals element-reflection support.
-      const references = content.length ? content
+      const references = hasAuthorDescription ? null : content.length ? content
         : text ? [this.renderRoot.querySelector('#description')!] : null;
       const current = this.#internals.ariaDescribedByElements;
       if ((current?.length ?? 0) !== (references?.length ?? 0)
           || references?.some((element, index) => current?.[index] !== element)) {
         this.#internals.ariaDescribedByElements = references;
       }
-      if (this.#internals.ariaDescription !== text) {
-        this.#internals.ariaDescription = text;
+      const ariaDescription = hasAuthorDescription ? this.#authorAriaDescription : text;
+      if (this.#internals.ariaDescription !== ariaDescription) {
+        this.#internals.ariaDescription = ariaDescription;
       }
+      this.#syncHostAriaAttribute('aria-description', ariaDescription);
     }
     if (!isServer) {
       this.#checkLabel();
@@ -562,13 +651,16 @@ export class PfV6Radio extends LitElement {
                .checked=${isServer ? noChange : this.checked}
                ?disabled=${isDisabled(this)}>
         <span id="label" class="${classes}" ?hidden=${standalone}>
+          <!-- summary: Visible text that names the radio option unless an author-provided ARIA name takes precedence. -->
           <slot></slot>
         </span>
         <span id="description"
               class="${classes}"
               ?hidden=${!this.description && this.#slots.isEmpty('description')}>
+          <!-- summary: Optional supplementary text associated with the radio as its accessible description. -->
           <slot name="description">${this.description}</slot>
         </span>
+        <!-- summary: Optional supporting content below the description; keep independently interactive content operable. -->
         <slot id="body" name="body" ?hidden=${this.#slots.isEmpty('body')}></slot>
       </div>
     `;
@@ -657,6 +749,28 @@ export class PfV6Radio extends LitElement {
       this.#checked ? this.value : null,
       this.#checked ? 'checked' : 'unchecked',
     );
+  }
+
+  /**
+   * Reflects ElementInternals states onto the host for browsers which do not
+   * expose the corresponding ElementInternals ARIA property in their AX tree.
+   * @param name - ARIA or role attribute to reflect
+   * @param value - Attribute value, or null to remove it
+   */
+  #syncHostAriaAttribute(name: string, value: string | null): void {
+    if (this.getAttribute(name) === value) {
+      return;
+    }
+    this.#reflectingAriaAttributes.add(name);
+    try {
+      if (value === null) {
+        this.removeAttribute(name);
+      } else {
+        this.setAttribute(name, value);
+      }
+    } finally {
+      this.#reflectingAriaAttributes.delete(name);
+    }
   }
 
   #enforceSelection(): void {

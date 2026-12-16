@@ -1,6 +1,6 @@
 :host {
   display: block;
-  color-scheme: light dark;
+  color-scheme: inherit;
   vertical-align: middle;
   cursor: pointer;
   outline: none;

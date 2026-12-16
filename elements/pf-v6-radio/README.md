@@ -37,8 +37,8 @@ The accessible name is resolved in this order:
 1. A non-empty native `aria-labelledby` or `aria-label` attribute, using the
    browser's normal accessible-name order
 2. Visible label text in the default slot
-3. `accessible-label`, which names a radio that has no visible label text
-4. An associated native `<label for="id">`
+3. An associated external `<label for="id">`
+4. `accessible-label`, which names a radio that has no visible label text
 
 Empty naming attributes are ignored, and adding or removing a native naming
 attribute re-resolves the name automatically. Because `accessible-label` never
@@ -63,6 +63,11 @@ By default, a group has one sequential Tab stop: its checked enabled radio,
 or its first available radio when nothing focusable is checked. Hidden or inert
 members, including those affected by ancestors across shadow/slot boundaries,
 are skipped by both Tab-entry selection and arrow navigation.
+
+Right and Down move to and select the next available radio; Left and Up move
+to and select the previous one. Navigation wraps at either end. Horizontal
+arrows follow visual order in right-to-left groups. Space selects the focused
+radio without unchecking it.
 
 Changes to ancestor visibility or inert state refresh the entry point. Hiding
 or making a radio inert does not clear its checked state or change its submitted
@@ -144,8 +149,9 @@ through ElementInternals for browsers with incomplete cross-root reflection.
 Label and description text updates are observed, including edits inside slotted
 elements.
 
-The entire non-interactive row is clickable without `isLabelWrapped`; links,
-buttons, and other nested controls retain their own interaction. The
+The entire non-interactive row is clickable without `isLabelWrapped`; nested
+native links, buttons, form controls, and editable content retain their own
+interaction. The
 `label-wraps` demo demonstrates this web-native equivalent. `invalid` sets the
 accessible invalid state; it does not itself prevent form submission.
 
@@ -155,14 +161,17 @@ to `checked` do not fire `change`, matching native radio behavior.
 Typography uses the PatternFly body-font token with a sans-serif fallback.
 Applications should load the PatternFly Red Hat Text font faces, as they would
 for PatternFly React, to obtain the identical typeface.
+The radio inherits the surrounding `color-scheme` so its text and native visual
+stay aligned with the application's light or dark surface.
 
 For Lit server rendering, use the repository's `SlotController` hints:
 `ssr-hint-has-slotted="description body"` when those named slots are populated.
 The hints keep the slot containers visible before client JavaScript runs.
 The body and slots demos include them.
 
-Do not combine `accessible-label` with visible label text: the visible text
-names the control and `accessible-label` is ignored. If both are present
-anyway, add `ssr-hint-has-slotted-default`, because the server cannot inspect
-slotted children and would otherwise treat the radio as standalone and hide the
-label container until hydration.
+Do not combine `accessible-label` with visible label text or an associated
+external `<label>`: the visible label names the control and `accessible-label`
+is used only as a fallback. If it is present alongside default-slot content,
+add `ssr-hint-has-slotted-default`, because the server cannot inspect slotted
+children and would otherwise treat the radio as standalone and hide the label
+container until hydration.

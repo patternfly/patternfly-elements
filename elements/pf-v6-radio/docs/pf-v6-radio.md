@@ -17,6 +17,15 @@
   </fieldset>
   {% endhtmlexample %}
 
+  ### Label wraps
+  The host is the form control, so clicking its label or non-interactive row
+  selects it without a separate `isLabelWrapped` option. Nested native controls
+  retain their own behavior.
+
+  {% htmlexample %}
+  <pf-v6-radio name="label-wraps">Label wraps input example</pf-v6-radio>
+  {% endhtmlexample %}
+
   ### Reversed
   Use the `label-position="start"` attribute to place the label before the
   radio button.
@@ -48,6 +57,17 @@
   </pf-v6-radio>
   {% endhtmlexample %}
 
+  ### With description and body
+  Combine a secondary description with additional slotted content.
+
+  {% htmlexample %}
+  <pf-v6-radio name="radio-description-body" ssr-hint-has-slotted="body"
+               description="Single-tenant cloud service hosted and managed by Red Hat that offers high-availability enterprise-grade clusters in a virtual private cloud on AWS or GCP.">
+    Radio with description and body
+    <div slot="body">This is where custom content goes.</div>
+  </pf-v6-radio>
+  {% endhtmlexample %}
+
 
   ### Standalone input
   A radio without a visible label must have an accessible name, for example
@@ -68,10 +88,10 @@
   ### Accessible naming
 
   Native, non-empty `aria-labelledby` and `aria-label` values override the
-  internal label. Otherwise visible label text names the control;
-  `accessible-label` names a radio that has no visible label text, and an
-  associated `<label for="id">` is the last resort. Removing a native naming
-  attribute re-resolves the name from the remaining sources.
+  internal label. Otherwise visible slotted text or an associated external
+  `<label for="id">` names the control; `accessible-label` is used only when
+  neither is present. Removing a native naming attribute re-resolves the name
+  from the remaining sources.
 
   ### Keyboard focus
 

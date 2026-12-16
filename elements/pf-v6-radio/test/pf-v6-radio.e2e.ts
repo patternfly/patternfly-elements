@@ -98,6 +98,66 @@ test.describe('pf-v6-radio', () => {
     await expect(rtl.nth(0)).toHaveJSProperty('checked', true);
   });
 
+  test('exposes radio semantics, names, and states in both browser engines', async ({ page }) => {
+    await focusFixture(page, `
+      <fieldset role="radiogroup" aria-label="Choices">
+        <pf-v6-radio name="semantics" value="selected" checked
+                     description="The selected choice.">Selected</pf-v6-radio>
+        <pf-v6-radio name="semantics" value="disabled" disabled>Disabled</pf-v6-radio>
+        <pf-v6-radio name="semantics" value="invalid" invalid
+                     description="Choose an available option.">Unavailable</pf-v6-radio>
+      </fieldset>
+      <div>
+        <pf-v6-radio id="external-label" name="external"
+                     accessible-label="Fallback name"></pf-v6-radio>
+        <label for="external-label">Visible external label</label>
+      </div>
+      <pf-v6-radio name="rich-label">
+        <span>Plan <img alt="Pro"></span>
+      </pf-v6-radio>
+    `);
+
+    await expect(page.getByRole('radiogroup', { name: 'Choices' })).toBeVisible();
+    const selected = page.getByRole('radio', { name: 'Selected', exact: true });
+    await expect(selected).toHaveAttribute('aria-checked', 'true');
+    await expect(selected).toHaveAccessibleDescription('The selected choice.');
+
+    const disabled = page.getByRole('radio', { name: 'Disabled', exact: true });
+    await expect(disabled).toBeDisabled();
+
+    const invalid = page.getByRole('radio', { name: 'Unavailable', exact: true });
+    await expect(invalid).toHaveAttribute('aria-invalid', 'true');
+    await expect(invalid).toHaveAccessibleDescription('Choose an available option.');
+
+    await expect(page.getByRole('radio', { name: 'Visible external label', exact: true }))
+        .toBeVisible();
+    await expect(page.getByRole('radio', { name: 'Fallback name', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('radio', { name: 'Plan Pro', exact: true })).toBeVisible();
+  });
+
+  test('inherits the surrounding color scheme', async ({ page }) => {
+    await focusFixture(page, `
+      <div id="light-context" style="color-scheme: light; background: #fff">
+        <pf-v6-radio accessible-label="Light choice">Light choice</pf-v6-radio>
+      </div>
+      <div id="dark-context" style="color-scheme: dark; background: #151515">
+        <pf-v6-radio accessible-label="Dark choice">Dark choice</pf-v6-radio>
+      </div>
+    `);
+    await page.emulateMedia({ colorScheme: 'dark' });
+
+    const lightColors = await page.locator('#light-context pf-v6-radio').evaluate(element => ({
+      scheme: getComputedStyle(element).colorScheme,
+      text: getComputedStyle(element).color,
+    }));
+    const darkColors = await page.locator('#dark-context pf-v6-radio').evaluate(element => ({
+      scheme: getComputedStyle(element).colorScheme,
+      text: getComputedStyle(element).color,
+    }));
+    expect(lightColors).toEqual({ scheme: 'light', text: 'rgb(21, 21, 21)' });
+    expect(darkColors).toEqual({ scheme: 'dark', text: 'rgb(255, 255, 255)' });
+  });
+
   test('exposes labels, descriptions and grouping in the browser AX tree', async ({
     page, browserName,
   }) => {

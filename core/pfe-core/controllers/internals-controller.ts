@@ -74,7 +74,11 @@ type InternalsHost = ReactiveControllerHost & HTMLElement;
 export class InternalsController implements ReactiveController, ARIAMixin {
   private static instances = new WeakMap<HTMLElement, InternalsController>();
 
-  declare readonly form: ElementInternals['form'];
+  /** Native form owner of the form-associated custom element. */
+  get form(): ElementInternals['form'] {
+    return this.internals.form;
+  }
+
   declare readonly shadowRoot: ElementInternals['shadowRoot'];
 
   // https://developer.mozilla.org/en-US/docs/Web/API/ElementInternals/states

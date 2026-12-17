@@ -1,53 +1,53 @@
 /**
- * PatternFly v6 checkbox styles.
- * Mirrors `@patternfly/patternfly/components/Check/check.css`, scoped to the
- * shadow root. Each component custom property falls back to the value of its
- * PatternFly token so the element renders correctly without PatternFly's
- * global stylesheet.
+* PatternFly v6 checkbox styles.
+* Mirrors `@patternfly/patternfly/components/Check/check.css`, scoped to the
+* shadow root. Each component custom property falls back to the value of its
+* PatternFly token so the element renders correctly without PatternFly's
+* global stylesheet.
  */
 :host {
   /** Gap between the input and the text. Overrides the `--pf-t--global--spacer--gap--group--vertical` and `--pf-t--global--spacer--gap--text-to-element--default` design tokens. */
-  --pf-v6-c-check--GridGap: var(--pf-t--global--spacer--gap--group--vertical, 0.5rem) var(--pf-t--global--spacer--gap--text-to-element--default, 0.5rem);
+  --_grid-gap: var(--pf-v6-c-check--GridGap, var(--pf-t--global--spacer--gap--group--vertical, 0.5rem) var(--pf-t--global--spacer--gap--text-to-element--default, 0.5rem));
   /** Checkbox accent color. Overrides the `--pf-t--global--color--brand--default` design token. */
-  --pf-v6-c-check--AccentColor: var(--pf-t--global--color--brand--default, light-dark(#0066cc, #92c5f9));
+  --_accent-color: var(--pf-v6-c-check--AccentColor, var(--pf-t--global--color--brand--default, light-dark(#0066cc, #92c5f9)));
   /** Minimum height of a standalone checkbox. */
-  --pf-v6-c-check--m-standalone--MinHeight: calc(var(--pf-v6-c-check__label--FontSize) * var(--pf-v6-c-check__label--LineHeight));
+  --_min-height: var(--pf-v6-c-check--m-standalone--MinHeight, calc(var(--_label-font-size) * var(--_label-line-height)));
   /** Inset of a standalone checkbox's extended click area. Overrides the `--pf-t--global--spacer--sm` design token. */
-  --pf-v6-c-check--m-standalone--before--Inset: calc(var(--pf-t--global--spacer--sm, 0.5rem) * -1);
+  --_before-inset: var(--pf-v6-c-check--m-standalone--before--Inset, calc(var(--pf-t--global--spacer--sm, 0.5rem) * -1));
   /** Label text color when disabled. Overrides the `--pf-t--global--text--color--disabled` design token. */
-  --pf-v6-c-check__label--disabled--Color: var(--pf-t--global--text--color--disabled, light-dark(#a3a3a3, #707070));
+  --_label-disabled-color: var(--pf-v6-c-check__label--disabled--Color, var(--pf-t--global--text--color--disabled, light-dark(#a3a3a3, #707070)));
   /** Label text color. Overrides the `--pf-t--global--text--color--regular` design token. */
-  --pf-v6-c-check__label--Color: var(--pf-t--global--text--color--regular, light-dark(#151515, #ffffff));
+  --_label-color: var(--pf-v6-c-check__label--Color, var(--pf-t--global--text--color--regular, light-dark(#151515, #ffffff)));
   /** Label font weight. Overrides the `--pf-t--global--font--weight--body--default` design token. */
-  --pf-v6-c-check__label--FontWeight: var(--pf-t--global--font--weight--body--default, 400);
+  --_label-font-weight: var(--pf-v6-c-check__label--FontWeight, var(--pf-t--global--font--weight--body--default, 400));
   /** Label font size. Overrides the `--pf-t--global--font--size--body--default` design token. */
-  --pf-v6-c-check__label--FontSize: var(--pf-t--global--font--size--body--default, 0.875rem);
+  --_label-font-size: var(--pf-v6-c-check__label--FontSize, var(--pf-t--global--font--size--body--default, 0.875rem));
   /** Label line height. Overrides the `--pf-t--global--font--line-height--body` design token. */
-  --pf-v6-c-check__label--LineHeight: var(--pf-t--global--font--line-height--body, 1.5);
+  --_label-line-height: var(--pf-v6-c-check__label--LineHeight, var(--pf-t--global--font--line-height--body, 1.5));
   /** Description font size. Overrides the `--pf-t--global--font--size--body--sm` design token. */
-  --pf-v6-c-check__description--FontSize: var(--pf-t--global--font--size--body--sm, 0.75rem);
+  --_description-font-size: var(--pf-v6-c-check__description--FontSize, var(--pf-t--global--font--size--body--sm, 0.75rem));
   /** Description text color. Overrides the `--pf-t--global--text--color--subtle` design token. */
-  --pf-v6-c-check__description--Color: var(--pf-t--global--text--color--subtle, light-dark(#4d4d4d, #c7c7c7));
+  --_description-color: var(--pf-v6-c-check__description--Color, var(--pf-t--global--text--color--subtle, light-dark(#4d4d4d, #c7c7c7)));
   /** Space before the required indicator. Overrides the `--pf-t--global--spacer--xs` design token. */
-  --pf-v6-c-check__label-required--MarginInlineStart: var(--pf-t--global--spacer--xs, 0.25rem);
+  --_label-required-margin-inline-start: var(--pf-v6-c-check__label-required--MarginInlineStart, var(--pf-t--global--spacer--xs, 0.25rem));
   /** Required indicator font size. Overrides the `--pf-t--global--font--size--body--sm` design token. */
-  --pf-v6-c-check__label-required--FontSize: var(--pf-t--global--font--size--body--sm, 0.75rem);
+  --_label-required-font-size: var(--pf-v6-c-check__label-required--FontSize, var(--pf-t--global--font--size--body--sm, 0.75rem));
   /** Required indicator color. Overrides the `--pf-t--global--color--status--danger--default` design token. */
-  --pf-v6-c-check__label-required--Color: var(--pf-t--global--color--status--danger--default, light-dark(#b1380b, #f0561d));
+  --_label-required-color: var(--pf-v6-c-check__label-required--Color, var(--pf-t--global--color--status--danger--default, light-dark(#b1380b, #f0561d)));
   /** Vertical alignment of the input. Offsets half of the first line's height. */
-  --pf-v6-c-check__input--TranslateY: calc((var(--pf-v6-c-check__label--LineHeight) * var(--pf-v6-c-check__label--FontSize) / 2) - 50%);
+  --_input-translate-y: var(--pf-v6-c-check__input--TranslateY, calc((var(--_label-line-height) * var(--_label-font-size) / 2) - 50%));
 
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: var(--pf-v6-c-check--GridGap);
-  accent-color: var(--pf-v6-c-check--AccentColor);
+  gap: var(--_grid-gap);
+  accent-color: var(--_accent-color);
 }
 
 /* A checkbox without a visible label behaves like PF's standalone modifier. */
 :host(:not([label])) {
   display: inline-grid;
   grid-template-columns: auto;
-  min-height: var(--pf-v6-c-check--m-standalone--MinHeight);
+  min-height: var(--_min-height);
   position: relative;
   isolation: isolate;
 }
@@ -55,7 +55,7 @@
 /* Extend the click area of a standalone checkbox, like PF's label.pf-m-standalone. */
 :host(:not([label]))::before {
   position: absolute;
-  inset: var(--pf-v6-c-check--m-standalone--before--Inset);
+  inset: var(--_before-inset);
   z-index: -1;
   pointer-events: auto;
   cursor: inherit;
@@ -82,9 +82,9 @@
      because the UA checkbox margin is not inherited into the shadow root. */
   margin: 0;
   font-family: inherit;
-  font-size: var(--pf-v6-c-check__label--FontSize);
-  line-height: var(--pf-v6-c-check__label--LineHeight);
-  transform: translateY(var(--pf-v6-c-check__input--TranslateY));
+  font-size: var(--_label-font-size);
+  line-height: var(--_label-line-height);
+  transform: translateY(var(--_input-translate-y));
   cursor: pointer;
   /* The host is the accessible control; the shadow input is its visual affordance. */
   pointer-events: none;
@@ -97,16 +97,16 @@
 
 #label {
   justify-self: start;
-  font-size: var(--pf-v6-c-check__label--FontSize);
-  font-weight: var(--pf-v6-c-check__label--FontWeight);
-  line-height: var(--pf-v6-c-check__label--LineHeight);
-  color: var(--pf-v6-c-check__label--Color);
+  font-size: var(--_label-font-size);
+  font-weight: var(--_label-font-weight);
+  line-height: var(--_label-line-height);
+  color: var(--_label-color);
   cursor: pointer;
 }
 
 #input.disabled,
 #label.disabled {
-  --pf-v6-c-check__label--Color: var(--pf-v6-c-check__label--disabled--Color);
+  --_label-color: var(--_label-disabled-color);
   cursor: not-allowed;
 }
 
@@ -116,15 +116,15 @@
 }
 
 #required {
-  margin-inline-start: var(--pf-v6-c-check__label-required--MarginInlineStart);
-  font-size: var(--pf-v6-c-check__label-required--FontSize);
-  color: var(--pf-v6-c-check__label-required--Color);
+  margin-inline-start: var(--_label-required-margin-inline-start);
+  font-size: var(--_label-required-font-size);
+  color: var(--_label-required-color);
 }
 
 #description {
   grid-column: 2;
-  font-size: var(--pf-v6-c-check__description--FontSize);
-  color: var(--pf-v6-c-check__description--Color);
+  font-size: var(--_description-font-size);
+  color: var(--_description-color);
 }
 
 #body {

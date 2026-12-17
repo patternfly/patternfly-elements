@@ -377,6 +377,9 @@ export class PfV6Checkbox extends LitElement {
         }
       });
     }
+    // Keep form submission and validity synchronous with the restored state,
+    // like the interaction path does, rather than waiting for the next update.
+    this.#syncInternals();
     this.requestUpdate();
   }
 
@@ -387,6 +390,7 @@ export class PfV6Checkbox extends LitElement {
     // are treated as checked for compatibility with earlier versions, which
     // restored using the submitted value.
     this.checked = state != null && state !== 'unchecked';
+    this.#syncInternals();
     this.requestUpdate();
   }
 
@@ -443,7 +447,12 @@ export class PfV6Checkbox extends LitElement {
         }
       }
     }
-
+    // A wrapping <label>'s activation behavior fires a trusted click at its
+    // form-associated custom element when the click originates inside the label
+    // and doesn't hit interactive content. Because that forwarded click is
+    // indistinguishable from the user's own click in Firefox, cancel the click's
+    // default action to prevent a wrapping <label> from toggling the checkbox twice.
+    event.preventDefault();
     this.#toggle();
   }
 

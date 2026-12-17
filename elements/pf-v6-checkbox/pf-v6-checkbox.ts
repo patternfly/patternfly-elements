@@ -187,7 +187,7 @@ export class PfV6Checkbox extends LitElement {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['aria-label', 'aria-labelledby', 'aria-describedby'],
+      attributeFilter: ['aria-label', 'aria-labelledby', 'aria-describedby', 'checked'],
     });
   }
 

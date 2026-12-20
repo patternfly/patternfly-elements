@@ -421,6 +421,24 @@ describe('<pf-v6-radio>', function() {
     });
   });
 
+  for (const attribute of ['alt', 'aria-hidden']) {
+    describe(`editing a label image's ${attribute}`, function() {
+      let snapshot: A11yTreeSnapshot;
+      beforeEach(async function() {
+        const radio = await createFixture<PfV6Radio>(html`
+          <pf-v6-radio id="updated-image"><span>Plan <img alt="Pro"></span></pf-v6-radio>
+        `);
+        radio.querySelector('img')!.setAttribute(attribute, attribute === 'alt' ? 'Plus' : 'true');
+        await nextFrame();
+        snapshot = await a11ySnapshot({ selector: '#updated-image' });
+      });
+
+      it('refreshes the accessible name without a radio property change', function() {
+        expect(snapshot.name.trim()).to.equal(attribute === 'alt' ? 'Plan Plus' : 'Plan');
+      });
+    });
+  }
+
   describe('invalid state', function() {
     let radio: PfV6Radio;
     beforeEach(async function() {
@@ -498,6 +516,136 @@ describe('<pf-v6-radio>', function() {
 
     it('uses the visible external label before accessible-label', function() {
       expect(snapshot.name).to.equal('Visible external label');
+    });
+  });
+
+  describe('external label updates', function() {
+    let container: HTMLElement;
+    let radio: PfV6Radio;
+    let label: HTMLLabelElement;
+    let snapshot: A11yTreeSnapshot;
+    beforeEach(async function() {
+      container = await createFixture<HTMLElement>(html`
+        <div>
+          <pf-v6-radio id="observed-label" accessible-label="Fallback"></pf-v6-radio>
+          <label for="observed-label">Original</label>
+        </div>
+      `);
+      radio = container.querySelector('pf-v6-radio')!;
+      label = container.querySelector('label')!;
+    });
+
+    describe('editing label text', function() {
+      beforeEach(async function() {
+        label.firstChild!.textContent = 'Updated';
+        await nextFrame();
+        snapshot = await a11ySnapshot({ selector: '#observed-label' });
+      });
+
+      it('refreshes the copied accessible name', function() {
+        expect(snapshot.name).to.equal('Updated');
+      });
+    });
+
+    for (const change of ['for', 'id', 'remove']) {
+      describe(`changing the label association through ${change}`, function() {
+        beforeEach(async function() {
+          if (change === 'for') {
+            label.htmlFor = 'another-radio';
+          } else if (change === 'id') {
+            radio.id = 'another-radio';
+          } else {
+            label.remove();
+          }
+          await nextFrame();
+          snapshot = await a11ySnapshot({ selector: 'pf-v6-radio' });
+        });
+
+        it('falls back when the external label no longer applies', function() {
+          expect(snapshot.name).to.equal('Fallback');
+        });
+      });
+    }
+
+    describe('adding a new associated label', function() {
+      beforeEach(async function() {
+        label.remove();
+        await nextFrame();
+        const replacement = document.createElement('label');
+        replacement.htmlFor = radio.id;
+        replacement.textContent = 'Replacement';
+        container.append(replacement);
+        await nextFrame();
+        snapshot = await a11ySnapshot({ selector: '#observed-label' });
+      });
+
+      it('uses the new external label without a radio property change', function() {
+        expect(snapshot.name).to.equal('Replacement');
+      });
+    });
+
+    describe('retargeting a previously unrelated label', function() {
+      beforeEach(async function() {
+        label.htmlFor = 'unrelated-radio';
+        const replacement = document.createElement('label');
+        replacement.htmlFor = 'another-radio';
+        replacement.textContent = 'Newly associated';
+        container.append(replacement);
+        await nextFrame();
+        replacement.htmlFor = radio.id;
+        await nextFrame();
+        snapshot = await a11ySnapshot({ selector: '#observed-label' });
+      });
+
+      it('finds the newly associated label', function() {
+        expect(snapshot.name).to.equal('Newly associated');
+      });
+    });
+
+    describe('an author-provided accessible name', function() {
+      beforeEach(async function() {
+        radio.setAttribute('aria-label', 'Author name');
+        await radio.updateComplete;
+        label.textContent = 'Updated external name';
+        await nextFrame();
+        snapshot = await a11ySnapshot({ selector: '#observed-label' });
+      });
+
+      it('retains author precedence when the external label changes', function() {
+        expect(snapshot.name).to.equal('Author name');
+      });
+    });
+
+    describe('reconnecting the radio', function() {
+      beforeEach(async function() {
+        radio.remove();
+        label.textContent = 'While disconnected';
+        container.prepend(radio);
+        await nextFrame();
+        label.textContent = 'After reconnecting';
+        await nextFrame();
+        snapshot = await a11ySnapshot({ selector: '#observed-label' });
+      });
+
+      it('resumes observing its external label', function() {
+        expect(snapshot.name).to.equal('After reconnecting');
+      });
+    });
+  });
+
+  describe('a wrapping external label without slotted label text', function() {
+    let snapshot: A11yTreeSnapshot;
+    beforeEach(async function() {
+      const label = await createFixture<HTMLLabelElement>(html`
+        <label>Wrapped name<pf-v6-radio id="wrapped-name"></pf-v6-radio></label>
+      `);
+      label.firstChild!.textContent = 'Updated wrapped name';
+      await nextFrame();
+      snapshot = await a11ySnapshot({ selector: '#wrapped-name' });
+    });
+
+    it('does not copy the radio name back into its own external label', function() {
+      expect(snapshot.name).to.equal('Updated wrapped name');
     });
   });
 
@@ -1109,6 +1257,35 @@ describe('<pf-v6-radio>', function() {
     });
   });
 
+  describe('focus observation after reconnection', function() {
+    let first: PfV6Radio;
+    let second: PfV6Radio;
+    beforeEach(async function() {
+      const form = await createFixture<HTMLFormElement>(html`
+        <form>
+          <div id="reconnected-wrapper">
+            <pf-v6-radio name="reconnected" checked>First</pf-v6-radio>
+          </div>
+          <pf-v6-radio name="reconnected">Second</pf-v6-radio>
+        </form>
+      `);
+      [first, second] = [...form.querySelectorAll('pf-v6-radio')];
+      const wrapper = form.querySelector<HTMLElement>('#reconnected-wrapper')!;
+      first.remove();
+      wrapper.append(first);
+      await nextFrame();
+      wrapper.inert = true;
+      await nextFrame();
+      await nextFrame();
+    });
+
+    it('resumes observing ancestors and keeps an available entry point', function() {
+      expect(first.tabIndex).to.equal(-1);
+      expect(second.tabIndex).to.equal(0);
+      expect(first.checked).to.be.true;
+    });
+  });
+
   describe('form association', function() {
     let form: HTMLFormElement;
     let first: PfV6Radio;
@@ -1241,7 +1418,7 @@ describe('<pf-v6-radio>', function() {
         await nextFrame();
       });
 
-      it('still restores the original markup defaults', function() {
+      it('still restores the first-connection defaults', function() {
         expect(first.checked).to.be.false;
         expect(second.checked).to.be.true;
       });
@@ -1357,6 +1534,146 @@ describe('<pf-v6-radio>', function() {
       expect(first.checked).to.be.true;
       expect(second.checked).to.be.false;
       expect(first.getAttribute('name')).to.equal('new');
+    });
+  });
+
+  for (const source of ['property', 'attribute']) {
+    describe(`synchronous ${source} name changes`, function() {
+      let form: HTMLFormElement;
+      let first: PfV6Radio;
+      let second: PfV6Radio;
+      let submitted: string[];
+      beforeEach(async function() {
+        form = await createFixture<HTMLFormElement>(html`
+          <form>
+            <pf-v6-radio name="old" value="first" checked>First</pf-v6-radio>
+            <pf-v6-radio name="new" value="second" checked>Second</pf-v6-radio>
+          </form>
+        `);
+        [first, second] = [...form.querySelectorAll('pf-v6-radio')];
+        if (source === 'property') {
+          first.name = 'new';
+        } else {
+          first.setAttribute('name', 'new');
+        }
+        form.addEventListener('submit', function(event) {
+          event.preventDefault();
+          submitted = new FormData(form).getAll('new') as string[];
+        });
+        form.requestSubmit();
+      });
+
+      it('immediately submits only the renamed checked radio', function() {
+        expect(submitted).to.deep.equal(['first']);
+        expect(new FormData(form).has('old')).to.be.false;
+        expect(first.getAttribute('name')).to.equal('new');
+        expect(second.checked).to.be.false;
+      });
+
+      describe('explicitly selecting the destination peer before rendering', function() {
+        beforeEach(async function() {
+          first.name = 'old';
+          await first.updateComplete;
+          first.checked = true;
+          second.checked = true;
+          if (source === 'property') {
+            first.name = 'new';
+          } else {
+            first.setAttribute('name', 'new');
+          }
+          second.checked = true;
+          await first.updateComplete;
+          await second.updateComplete;
+        });
+
+        it('does not override the newer selection in a pending update', function() {
+          expect(first.checked).to.be.false;
+          expect(second.checked).to.be.true;
+          expect(new FormData(form).getAll('new')).to.deep.equal(['second']);
+        });
+      });
+
+      describe('removing the name before rendering', function() {
+        let data: FormData;
+        beforeEach(function() {
+          if (source === 'property') {
+            first.name = undefined;
+          } else {
+            first.removeAttribute('name');
+          }
+          second.checked = true;
+          data = new FormData(form);
+        });
+
+        it('immediately makes the unnamed radio independent and excludes it from submission', function() {
+          expect(first.checked).to.be.true;
+          expect(second.checked).to.be.true;
+          expect(data.getAll('new')).to.deep.equal(['second']);
+          expect(first.hasAttribute('name')).to.be.false;
+        });
+      });
+    });
+
+    for (const checked of [false, true]) {
+      describe(`synchronous ${source} value changes while ${checked ? 'checked' : 'unchecked'}`, function() {
+        let data: FormData;
+        beforeEach(async function() {
+          const form = await createFixture<HTMLFormElement>(html`
+            <form>
+              <pf-v6-radio name="value-test" value="old" ?checked=${checked}>Choice</pf-v6-radio>
+            </form>
+          `);
+          const radio = form.querySelector('pf-v6-radio')!;
+          if (source === 'property') {
+            radio.value = 'updated';
+          } else {
+            radio.setAttribute('value', 'updated');
+          }
+          data = new FormData(form);
+        });
+
+        it('immediately updates the successful form value only when checked', function() {
+          expect(data.getAll('value-test')).to.deep.equal(checked ? ['updated'] : []);
+        });
+      });
+    }
+  }
+
+  describe('scripted initial selection before insertion', function() {
+    let radio: PfV6Radio;
+    beforeEach(async function() {
+      const form = await createFixture<HTMLFormElement>(html`<form></form>`);
+      radio = document.createElement('pf-v6-radio');
+      radio.textContent = 'Scripted initial choice';
+      radio.checked = true;
+      form.append(radio);
+      await radio.updateComplete;
+      radio.checked = false;
+      form.reset();
+    });
+
+    it('resets to the checked state captured at first connection', function() {
+      expect(radio.checked).to.be.true;
+    });
+  });
+
+  describe('removing the value attribute', function() {
+    let data: FormData;
+    let radio: PfV6Radio;
+    beforeEach(async function() {
+      const form = await createFixture<HTMLFormElement>(html`
+        <form>
+          <pf-v6-radio name="default-value" value="explicit" checked>Choice</pf-v6-radio>
+        </form>
+      `);
+      radio = form.querySelector('pf-v6-radio')!;
+      radio.removeAttribute('value');
+      data = new FormData(form);
+    });
+
+    it('immediately restores the native on default', function() {
+      expect(radio.value).to.equal('on');
+      expect(data.getAll('default-value')).to.deep.equal(['on']);
     });
   });
 

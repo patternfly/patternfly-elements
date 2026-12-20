@@ -86,6 +86,10 @@ reordering the document's natural focus sequence.
 
 ### Browser state restoration
 
+Form reset restores the `checked` state captured when the radio first connects.
+This includes a `checked` property set before insertion. Later selection changes,
+reconnections, and browser restoration do not replace that baseline.
+
 When a browser invokes `formStateRestoreCallback`, the radio restores its saved
 checked state without firing `change` or replacing the original form-reset
 defaults. The saved selection is separate from the submission value, so an
@@ -98,9 +102,6 @@ from submission. Saving/restoring history and autofill state is browser-dependen
 
 | React prop | Notes |
 |---|---|
-| `id` | Not required for accessibility; the element manages its own label association via ARIA. Still available as the standard HTML `id` attribute for external `<label for>` |
-| `isLabelWrapped` | Unnecessary: the whole element is the form control, so the entire non-interactive row (input, label, description, body) is already clickable; nested links, buttons, and form controls keep their own behavior |
-| `component` | React-only rendering detail; the wrapper element is an implementation detail of the shadow DOM |
 | `className`, `inputClassName` | Not applicable to shadow DOM |
 | `ouiaId`, `ouiaSafe` | OUIA analytics is not implemented in web components |
 
@@ -111,22 +112,23 @@ from submission. Saving/restoring history and autofill state is browser-dependen
 | `label` | Default slot | Visible label text is slotted, not a prop. Also supports external `<label for="id">` |
 | `description` | `description` attribute or `slot="description"` | Attribute/slot pair; attribute for plain text, slot for rich content |
 | `body` | `slot="body"` | Slotted rather than a prop |
-| `labelPosition` | `label-position` | `start` or `end` (default `end`) |
 | `isChecked` / `checked` | `checked` | Boolean attribute; setting the property is the controlled pattern |
-| `defaultChecked` | `checked` attribute | In markup, present means initially checked; web components need no separate uncontrolled API |
+| `defaultChecked` | Initial `checked` state | Captured at first connection, whether set in markup or through the property before insertion |
 | `isDisabled` | `disabled` | Dropped `is-` prefix per web component convention. Also propagates from a disabled `<fieldset>` |
 | `isValid` | `invalid` | Boolean flag with reversed polarity; sets the accessible invalid state |
 | `onChange` | `change` event | Standard DOM event; cancelable via `preventDefault()` to reject the state change |
 | `aria-label` | Native `aria-label` or `accessible-label` | The native attribute overrides internal naming; `accessible-label` names a radio that has no visible label text |
 | `aria-labelledby` | Native `aria-labelledby` or external `<label for="id">` | Native ID references work within the same DOM root |
-| `name`, `value` | `name`, `value` | `value` defaults to `"on"`, matching native radio inputs |
+| `id` | Standard HTML `id` | Optional for slotted labels; use it to associate an external `<label for>` |
+| `isLabelWrapped` | Always enabled | The whole non-interactive row activates the radio; nested native controls retain their own behavior |
+| `component` | Fixed internal wrapper | Not configurable; the shadow wrapper is always a `div` |
 
 ### Added
 
 | Web component API | Notes |
 |---|---|
 | Form association | Form-Associated Custom Element (FACE) via `ElementInternals`; submits the checked radio's `value` only |
-| Form reset | `formResetCallback` restores the initial `checked` state |
+| Form reset | `formResetCallback` restores the `checked` state captured at first connection |
 | Browser form-state restoration | Restores the saved selection independently of submission values and original reset defaults |
 | `fieldset[disabled]` | `formDisabledCallback` propagates disabled state from an ancestor `<fieldset disabled>` |
 | Radio group behavior | Mutual exclusion, arrow-key cycling, and roving tabindex use the same root node, form owner, and non-empty `name`; the containing group and its accessible name remain author-provided |
@@ -151,9 +153,15 @@ elements.
 
 The entire non-interactive row is clickable without `isLabelWrapped`; nested
 native links, buttons, form controls, and editable content retain their own
-interaction. The
-`label-wraps` demo demonstrates this web-native equivalent. `invalid` sets the
+interaction, even when the radio is disabled. Native controls still obey their
+own disabled state, including a surrounding disabled fieldset.
+The `label-wraps` demo demonstrates this web-native equivalent. `invalid` sets the
 accessible invalid state; it does not itself prevent form submission.
+`required` is not yet supported.
+
+Changes to `checked`, `name`, and `value` update selection and native form data
+synchronously; callers do not need to await rendering before reading `FormData`
+or requesting submission.
 
 The element emits the documented, cancelable `change` event. Programmatic changes
 to `checked` do not fire `change`, matching native radio behavior.

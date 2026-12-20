@@ -21,8 +21,7 @@ async function ssrFixture(page: Page, content: string): Promise<void> {
     '@patternfly/elements/pf-v6-radio/pf-v6-radio.js',
   ]);
   const url = `${origin}/radio-ssr-fixture.html`;
-  // Serve as HTML explicitly: a plain-text response can make a screenshot of
-  // serialized markup pass without ever rendering the declarative shadow DOM.
+  // Serve as HTML explicitly so the browser renders the declarative shadow DOM.
   await page.route(url, route => route.fulfill({
     contentType: 'text/html',
     // Bare fixtures do not load the docs typography stylesheet; pin the code font.
@@ -134,6 +133,113 @@ test.describe('pf-v6-radio', () => {
     await expect(page.getByRole('radio', { name: 'Fallback name', exact: true })).toHaveCount(0);
     await expect(page.getByRole('radio', { name: 'Plan Pro', exact: true })).toBeVisible();
   });
+
+  test('refreshes external and rich label text alternatives', async ({ page }) => {
+    await focusFixture(page, `
+      <pf-v6-radio id="observed-name" accessible-label="Fallback"></pf-v6-radio>
+      <label for="observed-name">Original</label>
+      <pf-v6-radio id="rich-name">Plan <img alt="Pro"></pf-v6-radio>
+    `);
+    const external = page.locator('#observed-name');
+    await expect(external).toHaveAccessibleName('Original');
+    await page.locator('label').evaluate(label => {
+      label.textContent = 'Updated';
+    });
+    await expect(external).toHaveAccessibleName('Updated');
+    await page.locator('label').evaluate(label => {
+      label.setAttribute('for', 'another-radio');
+    });
+    await expect(external).toHaveAccessibleName('Fallback');
+    await page.locator('label').evaluate(label => {
+      label.setAttribute('for', 'observed-name');
+    });
+    await expect(external).toHaveAccessibleName('Updated');
+
+    const rich = page.locator('#rich-name');
+    await page.locator('img').evaluate(image => {
+      image.setAttribute('alt', 'Plus');
+    });
+    await expect(rich).toHaveAccessibleName('Plan Plus');
+    await page.locator('img').evaluate(image => {
+      image.setAttribute('aria-hidden', 'true');
+    });
+    await expect(rich).toHaveAccessibleName('Plan');
+  });
+
+  for (const activation of ['host.click()', 'label.click()', 'label text', 'radio text']) {
+    test(`activates a wrapped radio once through ${activation}`, async ({ page }) => {
+      await focusFixture(page, `
+        <label id="wrapper">
+          <span id="wrapper-text">Wrapping label</span>
+          <pf-v6-radio id="wrapped-choice" name="wrapped">Wrapped option</pf-v6-radio>
+        </label>
+      `);
+      const radio = page.locator('#wrapped-choice');
+      await radio.evaluate(radio => {
+        radio.addEventListener('change', () => {
+          radio.dataset.changes = String(Number(radio.dataset.changes ?? 0) + 1);
+        });
+      });
+      if (activation === 'host.click()') {
+        await radio.evaluate(radio => (radio as HTMLElement).click());
+      } else if (activation === 'label.click()') {
+        await page.locator('#wrapper').evaluate(label => (label as HTMLLabelElement).click());
+      } else {
+        await page.getByText(activation === 'label text' ? 'Wrapping label' : 'Wrapped option',
+                             { exact: true }).click();
+      }
+      await expect(radio).toHaveJSProperty('checked', true);
+      await expect(radio).toHaveAttribute('data-changes', '1');
+      if (activation === 'label text' || activation === 'radio text') {
+        await expect(radio).toBeFocused();
+      }
+    });
+  }
+
+  test('rejects a wrapped radio selection only once', async ({ page }) => {
+    await focusFixture(page, `
+      <label>
+        <pf-v6-radio id="rejected-choice">Rejected choice</pf-v6-radio>
+      </label>
+    `);
+    const radio = page.locator('#rejected-choice');
+    await radio.evaluate(radio => {
+      radio.addEventListener('change', event => {
+        event.preventDefault();
+        radio.dataset.changes = String(Number(radio.dataset.changes ?? 0) + 1);
+      });
+    });
+    await page.getByText('Rejected choice', { exact: true }).click();
+    await expect(radio).toHaveJSProperty('checked', false);
+    await expect(radio).toHaveAttribute('data-changes', '1');
+  });
+
+  for (const source of ['property', 'attribute']) {
+    test(`keeps native form data synchronous after ${source} changes`, async ({ page }) => {
+      await focusFixture(page, `
+        <form>
+          <pf-v6-radio name="old" value="first" checked>First</pf-v6-radio>
+          <pf-v6-radio name="new" value="second" checked>Second</pf-v6-radio>
+        </form>
+      `);
+      const result = await page.locator('form').evaluate(async (form, source) => {
+        const [first, second] = Array.from(form.querySelectorAll<PfV6Radio>('pf-v6-radio'));
+        if (source === 'property') {
+          first.name = 'new';
+          first.value = 'updated';
+        } else {
+          first.setAttribute('name', 'new');
+          first.setAttribute('value', 'updated');
+        }
+        const immediate = new FormData(form as HTMLFormElement).getAll('new');
+        second.checked = true;
+        await first.updateComplete;
+        await second.updateComplete;
+        return { immediate, settled: new FormData(form as HTMLFormElement).getAll('new') };
+      }, source);
+      expect(result).toEqual({ immediate: ['updated'], settled: ['second'] });
+    });
+  }
 
   test('inherits the surrounding color scheme', async ({ page }) => {
     await focusFixture(page, `
@@ -262,6 +368,55 @@ test.describe('pf-v6-radio', () => {
     }
   });
 
+  for (const disabledBy of ['radio', 'fieldset']) {
+    test(`preserves body interaction when disabled by the ${disabledBy}`, async ({ page }) => {
+      await focusFixture(page, `
+        <fieldset ${disabledBy === 'fieldset' ? 'disabled' : ''}>
+          <pf-v6-radio id="disabled-body" ${disabledBy === 'radio' ? 'disabled' : ''}>
+            Disabled choice
+            <div slot="body">
+              <a href="#disabled-details">Body link</a>
+              <button type="button">Body button</button>
+            </div>
+          </pf-v6-radio>
+        </fieldset>
+        <p id="disabled-details">Details</p>
+      `);
+      const radio = page.locator('#disabled-body');
+      const link = page.getByRole('link', { name: 'Body link', exact: true });
+      const button = page.getByRole('button', { name: 'Body button', exact: true });
+      await button.evaluate(button => {
+        button.addEventListener('click', () => {
+          button.dataset.clicks = String(Number(button.dataset.clicks ?? 0) + 1);
+        });
+      });
+      // Exercise browser hit-testing directly. Playwright's enabled check
+      // inherits aria-disabled from the radio even for independent body content.
+      const linkBox = await link.boundingBox();
+      expect(linkBox).not.toBeNull();
+      await page.mouse.click(linkBox!.x + linkBox!.width / 2, linkBox!.y + linkBox!.height / 2);
+      await expect(page).toHaveURL(/#disabled-details$/);
+      await link.focus();
+      await page.keyboard.press('Enter');
+      if (disabledBy === 'radio') {
+        const buttonBox = await button.boundingBox();
+        expect(buttonBox).not.toBeNull();
+        await page.mouse.click(buttonBox!.x + buttonBox!.width / 2,
+                               buttonBox!.y + buttonBox!.height / 2);
+        await expect(button).toHaveAttribute('data-clicks', '1');
+        await button.focus();
+        await page.keyboard.press('Space');
+        await expect(button).toHaveAttribute('data-clicks', '2');
+      } else {
+        await expect(button).toBeDisabled();
+        await expect(button).not.toHaveAttribute('data-clicks');
+      }
+      await radio.evaluate(radio => (radio as HTMLElement).click());
+      await expect(radio).toHaveJSProperty('checked', false);
+      await expect(radio).toHaveAttribute('tabindex', '-1');
+    });
+  }
+
   test('shows and names explicit default-slot labels', async ({ page, browserName }) => {
     await focusFixture(page, `
       <pf-v6-radio id="explicit-default-label" description="Secondary text">
@@ -356,8 +511,7 @@ test.describe('pf-v6-radio', () => {
     await expect(second).toHaveAttribute('tabindex', '-1');
   });
 
-  test('ssr', async ({ browser, browserName }) => {
-    test.skip(browserName !== 'chromium', 'Chromium baselines; semantic SSR is cross-browser');
+  test('ssr renders every demo without client JavaScript', async ({ browser }) => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     try {
       const page = await context.newPage();
@@ -367,6 +521,18 @@ test.describe('pf-v6-radio', () => {
         const source = await readFile(new URL(demo, directory), 'utf8');
         const content = source.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '');
         await ssrFixture(page, content);
+        const radios = page.locator('pf-v6-radio');
+        expect(await radios.count()).toBeGreaterThan(0);
+        for (const radio of await radios.all()) {
+          await expect(radio).toBeVisible();
+          for (const slotted of await radio.locator('[slot="description"], [slot="body"]').all()) {
+            await expect(slotted).toBeVisible();
+          }
+          const description = await radio.getAttribute('description');
+          if (description) {
+            await expect(radio.getByText(description, { exact: true })).toBeVisible();
+          }
+        }
         if (demo === 'index.html') {
           // Inspect the native visual control only for SSR: the host is not
           // upgraded, so its checked property does not exist before hydration.
@@ -374,7 +540,6 @@ test.describe('pf-v6-radio', () => {
             elements.map(element => (element as HTMLInputElement).checked)))
               .toEqual([false, true, false]);
         }
-        await expect(page).toHaveScreenshot(`pf-v6-radio-${demo}.png`, { animations: 'disabled' });
       }
     } finally {
       await context.close();

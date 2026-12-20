@@ -1,4 +1,4 @@
-import type { PropertyValues, TemplateResult } from 'lit';
+import type { TemplateResult } from 'lit';
 import { LitElement, html, isServer, noChange } from 'lit';
 import { customElement } from 'lit/decorators/custom-element.js';
 import { property } from 'lit/decorators/property.js';
@@ -107,7 +107,11 @@ function isAvailableForFocus(radio: PfV6Radio): boolean {
   return !Array.from(composedAncestors(radio)).some(element => element.hasAttribute('inert'));
 }
 
-function textAlternative(node: Node): string {
+function textAlternative(node: Node, excluded?: Element): string {
+  // A wrapping label must not copy this control's generated name back into itself.
+  if (node === excluded) {
+    return '';
+  }
   if (node.nodeType === Node.TEXT_NODE) {
     return node.textContent ?? '';
   }
@@ -122,7 +126,59 @@ function textAlternative(node: Node): string {
   if (node instanceof HTMLImageElement) {
     return node.alt;
   }
-  return Array.from(node.childNodes).map(textAlternative).join(' ');
+  return Array.from(node.childNodes).map(child => textAlternative(child, excluded)).join(' ');
+}
+
+/** One observer per root tracks external-label association changes. */
+const labelRoots = new WeakMap<Node, {
+  listeners: Set<(labels: HTMLLabelElement[]) => void>;
+  observer: MutationObserver;
+}>();
+
+/**
+ * Watches label insertion/removal and changes affecting native label.control.
+ * Label content itself is observed only on each radio's associated labels.
+ * @param radio - Radio whose root to watch
+ * @param onChange - Refreshes the radio's label associations
+ */
+function watchLabelAssociations(
+  radio: PfV6Radio,
+  onChange: (labels: HTMLLabelElement[]) => void,
+): () => void {
+  const root = radio.getRootNode();
+  let registration = labelRoots.get(root);
+  if (!registration) {
+    const listeners = new Set<(labels: HTMLLabelElement[]) => void>();
+    const observer = new MutationObserver(records => {
+      const associationChanged = records.some(record => record.type === 'attributes'
+        || record.target instanceof Element && record.target.closest('label')
+        || [...record.addedNodes, ...record.removedNodes].some(node =>
+          node instanceof Element && (node.localName === 'label' || node.querySelector('label'))));
+      if (associationChanged) {
+        const labels = Array.from((root as ParentNode).querySelectorAll<HTMLLabelElement>('label'));
+        for (const listener of listeners) {
+          listener(labels);
+        }
+      }
+    });
+    observer.observe(root, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['for', 'id', 'type'],
+    });
+    registration = { listeners, observer };
+    labelRoots.set(root, registration);
+  }
+  const current = registration;
+  current.listeners.add(onChange);
+  return () => {
+    current.listeners.delete(onChange);
+    if (!current.listeners.size) {
+      current.observer.disconnect();
+      labelRoots.delete(root);
+    }
+  };
 }
 
 /**
@@ -300,10 +356,45 @@ export class PfV6Radio extends LitElement {
   @property({ reflect: true, type: Boolean }) disabled = false;
 
   /** Group name; radios with the same root, form owner, and non-empty name are mutually exclusive. */
-  @property({ reflect: true }) name?: string;
+  @property({ reflect: true })
+  get name(): string | undefined {
+    return this.#name;
+  }
 
-  /** Form value submitted when this radio is checked. */
-  @property() value = 'on';
+  set name(value: string | undefined) {
+    const previous = this.#name;
+    const name = value ?? undefined;
+    if (name === previous) {
+      return;
+    }
+    this.#name = name;
+    if (!isServer) {
+      // FACE submission reads the content attribute, so Lit's deferred
+      // reflection alone would leave property changes with a stale field name.
+      if (name === undefined) {
+        this.removeAttribute('name');
+      } else if (this.getAttribute('name') !== name) {
+        this.setAttribute('name', name);
+      }
+      if (this.isConnected) {
+        this.#updateGroup();
+      }
+    }
+    this.requestUpdate('name', previous);
+  }
+
+  /** Form value submitted when this radio is checked. Defaults to `on`. */
+  @property()
+  get value(): string {
+    return this.#value;
+  }
+
+  set value(value: string) {
+    const previous = this.#value;
+    this.#value = value ?? 'on';
+    this.#updateFormValue();
+    this.requestUpdate('value', previous);
+  }
 
   /** Description text below the label. For rich content, use `slot="description"`. */
   @property({ reflect: true }) description?: string;
@@ -316,6 +407,10 @@ export class PfV6Radio extends LitElement {
   #slots = new SlotController(this, null, 'description', 'body');
 
   #checked = false;
+
+  #name: string | undefined;
+
+  #value = 'on';
 
   #initialChecked = false;
 
@@ -337,9 +432,15 @@ export class PfV6Radio extends LitElement {
 
   #contentObserver = new MutationObserver(() => this.requestUpdate());
 
+  #observedLabels: HTMLLabelElement[] | undefined;
+
+  #stopWatchingLabels?: () => void;
+
   #focusObserver = new MutationObserver(() => this.#refreshFocus());
 
   #focusResizeObserver = new ResizeObserver(() => this.#refreshFocus());
+
+  #watchingFocus = false;
 
   #stopWatchingViewport?: () => void;
 
@@ -378,7 +479,7 @@ export class PfV6Radio extends LitElement {
     return [...this.childNodes]
         .filter(node => node.nodeType === Node.TEXT_NODE
           || node instanceof Element && !node.getAttribute('slot'))
-        .map(textAlternative)
+        .map(node => textAlternative(node))
         .join(' ')
         .replace(/\s+/g, ' ')
         .trim();
@@ -388,8 +489,9 @@ export class PfV6Radio extends LitElement {
     if (isServer) {
       return '';
     }
-    return Array.from(this.labels)
-        .map(textAlternative)
+    return (this.#observedLabels ?? Array.from(this.labels))
+        .filter(label => label.control === this)
+        .map(label => textAlternative(label, this))
         .join(' ')
         .replace(/\s+/g, ' ')
         .trim();
@@ -405,7 +507,7 @@ export class PfV6Radio extends LitElement {
     return this.#hasLightLabel
         || !!this.accessibleLabel?.trim()
         || this.#hasAuthorName
-        || this.labels.length > 0;
+        || (this.#observedLabels ?? Array.from(this.labels)).some(label => label.control === this);
   }
 
   override connectedCallback(): void {
@@ -418,21 +520,17 @@ export class PfV6Radio extends LitElement {
         }
         this.#initialized = true;
       }
-      this.#contentObserver.observe(this, {
-        childList: true,
-        subtree: true,
-        characterData: true,
-        attributes: true,
-        attributeFilter: ['slot', 'aria-label', 'hidden'],
-      });
+      this.#observeContent();
+      this.#stopWatchingLabels =
+        watchLabelAssociations(this, labels => this.#observeContent(labels));
       if (this.name) {
         this.#groupRoot = this.getRootNode();
         this.#groupName = this.name;
         getGroup(this).add(this);
       }
       this.#enforceSelection();
-      this.#refreshFocus();
-      this.#focusResizeObserver.observe(this);
+      // Reconnection must also schedule the client-side observer setup.
+      this.requestUpdate();
       this.#stopWatchingViewport = watchViewport(this);
       this.addEventListener('click', this.#onClick);
       this.addEventListener('keydown', this.#onKeydown);
@@ -442,8 +540,12 @@ export class PfV6Radio extends LitElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.#contentObserver.disconnect();
+    this.#observedLabels = undefined;
+    this.#stopWatchingLabels?.();
+    this.#stopWatchingLabels = undefined;
     this.#focusObserver.disconnect();
     this.#focusResizeObserver.disconnect();
+    this.#watchingFocus = false;
     this.#stopWatchingViewport?.();
     this.#stopWatchingViewport = undefined;
     if (this.#labelCheckFrame !== undefined) {
@@ -509,7 +611,7 @@ export class PfV6Radio extends LitElement {
   }
 
   /**
-   * Restores the browser's saved selection without changing markup defaults
+   * Restores the browser's saved selection without changing first-connection defaults
    * or emitting a user interaction event. Restoration state is separate from
    * the submitted value so an unchecked or disabled radio is unambiguous.
    * @param state - Selection state previously supplied to setFormValue
@@ -536,31 +638,8 @@ export class PfV6Radio extends LitElement {
     }
   }
 
-  override willUpdate(changed: PropertyValues<this>): void {
+  override willUpdate(): void {
     if (!isServer) {
-      if (changed.has('name') && this.isConnected) {
-        if (this.#groupRoot && this.#groupName !== undefined) {
-          const oldGroup = groups.get(this.#groupRoot)?.get(this.#groupName);
-          oldGroup?.delete(this);
-          for (const member of oldGroup ?? []) {
-            updateTabIndexes(member);
-          }
-          if (!oldGroup?.size) {
-            groups.get(this.#groupRoot)?.delete(this.#groupName);
-          }
-        }
-        this.#groupRoot = undefined;
-        this.#groupName = undefined;
-        if (this.name) {
-          this.#groupRoot = this.getRootNode();
-          this.#groupName = this.name;
-          getGroup(this).add(this);
-        }
-      }
-
-      if (changed.has('checked') || changed.has('name')) {
-        this.#enforceSelection();
-      }
       updateTabIndexes(this);
     }
 
@@ -591,12 +670,17 @@ export class PfV6Radio extends LitElement {
       'aria-label',
       this.#hasAuthorName ? this.#authorAriaLabel : fallbackLabel,
     );
-    // Also covers a `value` change while checked, which the setter cannot see.
+    // Also initializes the form/restoration values for an untouched radio.
     this.#updateFormValue();
   }
 
   override updated(): void {
     if (!isServer) {
+      if (!this.#watchingFocus) {
+        this.#refreshFocus();
+        this.#focusResizeObserver.observe(this);
+        this.#watchingFocus = true;
+      }
       const label = !this.#hasAuthorName && this.#hasLightLabel ?
         this.renderRoot.querySelector('#label') : null;
       const labelledBy = this.#internals.ariaLabelledByElements;
@@ -605,7 +689,7 @@ export class PfV6Radio extends LitElement {
       }
       const content = Array.from(this.children)
           .filter(child => child.getAttribute('slot') === 'description');
-      const text = content.length ? content.map(textAlternative).join(' ').trim()
+      const text = content.length ? content.map(node => textAlternative(node)).join(' ').trim()
         : this.description?.trim() || null;
       const hasAuthorDescription = this.hasAttribute('aria-describedby')
           || this.#authorAriaDescription !== null;
@@ -672,16 +756,9 @@ export class PfV6Radio extends LitElement {
         && node.matches('a[href], button, input, select, textarea, [contenteditable]'))) {
       return;
     }
-    // @ts-expect-error: firefox workaround for double-firing when radio is nested in a label
-    const { originalTarget, explicitOriginalTarget } = event;
-    if (explicitOriginalTarget) {
-      let labels: HTMLLabelElement[];
-      if (originalTarget === event.target
-          && !(labels = Array.from(this.labels)).includes(explicitOriginalTarget)
-          && labels.includes(this.closest('label') as HTMLLabelElement)) {
-        return;
-      }
-    }
+    // A wrapping label would otherwise forward another click at this control.
+    // Handle activation once without relying on Firefox-only event properties.
+    event.preventDefault();
     this.#check();
   }
 
@@ -782,6 +859,57 @@ export class PfV6Radio extends LitElement {
         }
       }
     }
+  }
+
+  /** Reconciles native field naming and peer selection before returning to the caller. */
+  #updateGroup(): void {
+    if (this.#groupRoot && this.#groupName !== undefined) {
+      const oldGroup = groups.get(this.#groupRoot)?.get(this.#groupName);
+      oldGroup?.delete(this);
+      for (const member of oldGroup ?? []) {
+        updateTabIndexes(member);
+      }
+      if (!oldGroup?.size) {
+        groups.get(this.#groupRoot)?.delete(this.#groupName);
+      }
+    }
+    this.#groupRoot = undefined;
+    this.#groupName = undefined;
+    if (this.name) {
+      this.#groupRoot = this.getRootNode();
+      this.#groupName = this.name;
+      getGroup(this).add(this);
+    }
+    this.#enforceSelection();
+    updateTabIndexes(this);
+  }
+
+  /**
+   * Refreshes observed labels only when native label associations have changed.
+   * @param candidates - Labels found by the shared root observer
+   */
+  #observeContent(candidates?: HTMLLabelElement[]): void {
+    // Firefox 144 can retain stale entries in ElementInternals.labels after
+    // `for` changes. The native label.control association stays current.
+    const labels = (candidates
+      ?? Array.from((this.getRootNode() as ParentNode).querySelectorAll<HTMLLabelElement>('label')))
+        .filter(label => label.control === this);
+    if (this.#observedLabels?.length === labels.length
+        && labels.every((label, index) => label === this.#observedLabels![index])) {
+      return;
+    }
+    this.#observedLabels = labels;
+    this.#contentObserver.disconnect();
+    for (const target of [this, ...labels]) {
+      this.#contentObserver.observe(target, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ['slot', 'aria-label', 'hidden', 'alt', 'aria-hidden'],
+      });
+    }
+    this.requestUpdate();
   }
 
   /**

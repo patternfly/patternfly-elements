@@ -19,7 +19,6 @@
 /* FACE elements match :disabled when disabled by an ancestor fieldset */
 :host([disabled]),
 :host(:disabled) {
-  pointer-events: none;
   cursor: not-allowed;
 }
 

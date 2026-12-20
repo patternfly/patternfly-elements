@@ -1,0 +1,13 @@
+---
+name: Slots
+description: Rich label, description, and body content via slots.
+---
+<pf-v6-radio name="radio-slots" ssr-hint-has-slotted="description body">
+  Radio with <em>rich</em> label
+  <span slot="description">Description with <strong>rich</strong> text takes precedence over the <code>description</code> attribute.</span>
+  <div slot="body">This is where custom content goes.</div>
+</pf-v6-radio>
+
+<script type="module">
+  import '@patternfly/elements/pf-v6-radio/pf-v6-radio.js';
+</script>

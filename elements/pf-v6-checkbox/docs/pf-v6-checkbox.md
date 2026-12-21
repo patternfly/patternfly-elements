@@ -7,7 +7,7 @@
 
   Nested `<pf-v6-checkbox>` elements are controlled by their parent. The parent
   toggles all children when clicked, and becomes indeterminate when only some
-  children are checked.
+  children are checked. Disabled children are left out of the aggregate state.
 
   {% htmlexample %}
   <pf-v6-checkbox id="controlled-check-1" name="check1" label="Parent CheckBox">

@@ -3,18 +3,15 @@ import { LitElement, html, isServer, nothing } from 'lit';
 import { customElement } from 'lit/decorators/custom-element.js';
 import { property } from 'lit/decorators/property.js';
 import { classMap } from 'lit/directives/class-map.js';
+import { consume, provide } from '@lit/context';
 
 import { InternalsController } from '@patternfly/pfe-core/controllers/internals-controller.js';
 import { Logger } from '@patternfly/pfe-core/controllers/logger.js';
 import { SlotController } from '@patternfly/pfe-core/controllers/slot-controller.js';
 
-import styles from './pf-v6-checkbox.css';
+import { type PfV6CheckboxParentController, context } from './context.js';
 
-/**
- * Event a checkbox dispatches when its effective disabled state changes, so
- * that an enclosing controlled checkbox can recompute its aggregate state.
- */
-const DISABLED_CHANGE_EVENT = 'disabled-change';
+import styles from './pf-v6-checkbox.css';
 
 /**
  * A **checkbox** is used to select a single item or multiple items, typically to
@@ -27,7 +24,6 @@ const DISABLED_CHANGE_EVENT = 'disabled-change';
  *
  * @fires {Event} input - Fires when the checkbox is toggled, like a native checkbox
  * @fires {Event} change - Fires when the checkbox is toggled, like a native checkbox
- * @fires {Event} disabled-change - Fires when the checkbox's effective disabled state changes, including through an enclosing disabled fieldset
  *
  * @csspart input - The checkbox input
  * @csspart label - The label text
@@ -62,6 +58,26 @@ export class PfV6Checkbox extends LitElement {
   #warnedAboutExternalLabel = false;
 
   #wasDisabled: boolean | undefined;
+
+  /**
+   * Provided to nested checkboxes, which report effective disabled-state
+   * changes (including via an enclosing `<fieldset disabled>`, which produces
+   * no attribute mutation this checkbox could observe).
+   * Decorated fields cannot be ECMAScript-private, hence `private`.
+   */
+  @provide({ context })
+  private parentController: PfV6CheckboxParentController = {
+    childStateChanged: child => {
+      this.#syncNestedState();
+      // Aggregation covers every descendant, so outer controlling checkboxes
+      // must hear about changes beneath this one, as bubbling events would.
+      this.enclosingController?.childStateChanged(child);
+    },
+  };
+
+  /** The enclosing controlling checkbox, if any. */
+  @consume({ context, subscribe: true })
+  private enclosingController?: PfV6CheckboxParentController;
 
   /** Visible label text. */
   @property({ reflect: true }) label?: string;
@@ -173,11 +189,11 @@ export class PfV6Checkbox extends LitElement {
       this.#hasConnected = true;
       this.#defaultChecked = this.checked;
       this.#authorTabIndex = this.getAttribute('tabindex');
+      this.#wasDisabled ??= this.#disabled;
     }
     this.addEventListener('click', this.#onClick);
     this.addEventListener('keydown', this.#onKeydown);
     this.addEventListener('change', this.#onNestedChange);
-    this.addEventListener(DISABLED_CHANGE_EVENT, this.#onNestedDisabledChange);
     // `slotchange` only fires when the slot's assigned nodes change, so it
     // misses checkboxes added or removed beneath slotted wrapper elements.
     // The author's ARIA attributes are not reactive properties either, so
@@ -200,7 +216,6 @@ export class PfV6Checkbox extends LitElement {
     this.removeEventListener('click', this.#onClick);
     this.removeEventListener('keydown', this.#onKeydown);
     this.removeEventListener('change', this.#onNestedChange);
-    this.removeEventListener(DISABLED_CHANGE_EVENT, this.#onNestedDisabledChange);
   }
 
   override willUpdate(): void {
@@ -489,12 +504,6 @@ export class PfV6Checkbox extends LitElement {
     }
   }
 
-  #onNestedDisabledChange(event: Event): void {
-    if (event.target instanceof PfV6Checkbox && event.target !== this) {
-      this.#syncNestedState();
-    }
-  }
-
   #onSlotChange(): void {
     this.requestUpdate();
     this.#syncNestedState();
@@ -518,12 +527,10 @@ export class PfV6Checkbox extends LitElement {
    */
   #notifyDisabledChange(): void {
     const disabled = this.#disabled;
-    const changed =
-        this.#wasDisabled !== undefined
-        && this.#wasDisabled !== disabled;
+    const changed = this.#wasDisabled !== disabled;
     this.#wasDisabled = disabled;
     if (changed) {
-      this.dispatchEvent(new Event(DISABLED_CHANGE_EVENT, { bubbles: true }));
+      this.enclosingController?.childStateChanged(this);
     }
   }
 
@@ -559,12 +566,15 @@ export class PfV6Checkbox extends LitElement {
   }
 
   #syncNestedState(): void {
-    const nested = this.#controlledCheckboxes;
-    if (!nested.length) {
+    // A checkbox without descendants is a plain checkbox and keeps its own state.
+    if (!this.#nestedCheckboxes.length) {
       return;
     }
+    // When every descendant is disabled there is nothing left to aggregate, so
+    // the parent is neither checked nor indeterminate.
+    const nested = this.#controlledCheckboxes;
     const checked = nested.filter(checkbox => checkbox.checked).length;
-    this.checked = checked === nested.length;
+    this.checked = nested.length > 0 && checked === nested.length;
     this.indeterminate = checked > 0 && checked < nested.length;
   }
 }

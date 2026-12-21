@@ -920,6 +920,82 @@ describe('<pf-v6-checkbox>', function() {
       });
     });
 
+    describe('disabling an enclosing fieldset around a nested checkbox', function() {
+      let fieldset: HTMLFieldSetElement;
+      beforeEach(async function() {
+        form = await createFixture<HTMLFormElement>(html`
+          <form>
+            <pf-v6-checkbox label="Select all">
+              <pf-v6-checkbox label="One"></pf-v6-checkbox>
+              <fieldset>
+                <pf-v6-checkbox label="Two" checked></pf-v6-checkbox>
+              </fieldset>
+            </pf-v6-checkbox>
+          </form>
+        `);
+        element = form.querySelector('pf-v6-checkbox')!;
+        fieldset = form.querySelector('fieldset')!;
+        await element.updateComplete;
+        await nextFrame();
+        expect(element.indeterminate).to.be.true;
+        fieldset.disabled = true;
+        await nextFrame();
+        await nextFrame();
+      });
+
+      it('excludes the disabled descendants from the aggregate state', function() {
+        expect(element.checked).to.be.false;
+        expect(element.indeterminate).to.be.false;
+      });
+    });
+
+    describe('disabling every nested checkbox', function() {
+      beforeEach(async function() {
+        for (const checkbox of nested) {
+          checkbox.disabled = true;
+        }
+        await Promise.all(nested.map(checkbox => checkbox.updateComplete));
+        await nextFrame();
+        await element.updateComplete;
+      });
+
+      it('leaves the parent unchecked and not indeterminate', function() {
+        expect(element.checked).to.be.false;
+        expect(element.indeterminate).to.be.false;
+      });
+    });
+
+    describe('disabling a checkbox two levels down', function() {
+      let outer: PfV6Checkbox;
+      let inner: PfV6Checkbox;
+      let leaf: PfV6Checkbox;
+      beforeEach(async function() {
+        const fixture = await createFixture<HTMLElement>(html`
+          <div>
+            <pf-v6-checkbox label="Outer">
+              <pf-v6-checkbox label="Inner">
+                <pf-v6-checkbox label="Leaf one"></pf-v6-checkbox>
+                <pf-v6-checkbox label="Leaf two" checked></pf-v6-checkbox>
+              </pf-v6-checkbox>
+            </pf-v6-checkbox>
+          </div>
+        `);
+        [outer, inner, leaf] = Array.from(fixture.querySelectorAll('pf-v6-checkbox'));
+        await outer.updateComplete;
+        await nextFrame();
+        leaf.disabled = true;
+        await leaf.updateComplete;
+        await nextFrame();
+        await nextFrame();
+      });
+
+      it('recomputes the outermost aggregate state', function() {
+        expect(inner.checked).to.be.true;
+        expect(outer.checked).to.be.true;
+        expect(outer.indeterminate).to.be.false;
+      });
+    });
+
     describe('checkboxes added and removed beneath a wrapper element', function() {
       let wrapper: HTMLElement;
 

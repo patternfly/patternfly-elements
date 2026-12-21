@@ -112,7 +112,7 @@ omitted from the form data when unchecked. Form reset restores the initial
 | External `<label>` support | Works with `<label for="id">` and labels wrapping the element |
 | Form association | Participates in native form submission, validation, reset, and disabled fieldsets |
 | Form reset | Restores the initial `checked` state |
-| Controlled checkboxes | Nested checkboxes are toggled by their parent, which reflects the aggregate state |
+| Controlled checkboxes | Nested checkboxes are toggled by their parent, which reflects the aggregate state. Disabled nested checkboxes (including those in a disabled `<fieldset>`) are excluded; if all are disabled, the parent is unchecked |
 | Cross-root ARIA | Uses ARIA IDL element references (`ariaLabelledByElements`, `ariaDescribedByElements`) so the shadow label and description are exposed to assistive technology |
 | CSS shadow parts | `input`, `label`, `required`, `description`, and `body` |
 

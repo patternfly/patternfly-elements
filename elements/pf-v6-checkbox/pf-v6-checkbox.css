@@ -1,9 +1,9 @@
 /**
-* PatternFly v6 checkbox styles.
-* Mirrors `@patternfly/patternfly/components/Check/check.css`, scoped to the
-* shadow root. Each component custom property falls back to the value of its
-* PatternFly token so the element renders correctly without PatternFly's
-* global stylesheet.
+ * PatternFly v6 checkbox styles.
+ * Mirrors `@patternfly/patternfly/components/Check/check.css`, scoped to the
+ * shadow root. Each component custom property falls back to the value of its
+ * PatternFly token so the element renders correctly without PatternFly's
+ * global stylesheet.
  */
 :host {
   /** Gap between the input and the text. Overrides the `--pf-t--global--spacer--gap--group--vertical` and `--pf-t--global--spacer--gap--text-to-element--default` design tokens. */
